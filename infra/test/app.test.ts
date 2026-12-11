@@ -35,6 +35,15 @@ describe('app CDK', () => {
     });
   });
 
+  it('buyer tem User Pool sem auto-cadastro (somente convite)', { timeout: 30000 }, () => {
+    const stacks = montar();
+    const t = Template.fromStack(stacks.buyer);
+    t.hasResourceProperties('AWS::Cognito::UserPool', {
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true },
+    });
+    t.hasResource('AWS::Cognito::UserPoolClient', {});
+  });
+
   it('cdk-nag não reporta erros nas stacks', { timeout: 30000 }, () => {
     const stacks = montar();
     for (const stack of [stacks.seller, stacks.frontend]) {
