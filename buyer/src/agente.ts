@@ -1,0 +1,252 @@
+// Agente do buyer (issue #16): loop de tool-use compatível com a API
+// Converse do Amazon Bedrock. As dependências de rede e assinatura são
+// injetadas — em produção, `converse` chama o Bedrock e `assinar` usa a
+// chave KMS; em testes, dublês rodam sem AWS.
+
+import { Orcamento, TETO_PADRAO_USDC } from './orcamento.js';
+import { type ExigenciaPagamento, registrarDecisao, validarExigencia } from './validacao.js';
+
+export interface BlocoTexto {
+  text: string;
+}
+export interface BlocoToolUse {
+  toolUse: { toolUseId: string; name: string; input: Record<string, unknown> };
+}
+export interface BlocoToolResult {
+  toolResult: { toolUseId: string; content: { json: unknown }[] };
+}
+export type Bloco = BlocoTexto | BlocoToolUse | BlocoToolResult;
+
+export interface Mensagem {
+  role: 'user' | 'assistant';
+  content: Bloco[];
+}
+
+export interface ConverseSaida {
+  stopReason: string;
+  message?: Mensagem;
+}
+
+export interface HttpResposta {
+  status: number;
+  body: unknown;
+}
+
+export interface AgenteDeps {
+  converse: (mensagens: Mensagem[], tools: ToolSpec[]) => Promise<ConverseSaida>;
+  http: (req: {
+    method: string;
+    url: string;
+    body?: unknown;
+    headers?: Record<string, string>;
+  }) => Promise<HttpResposta>;
+  /** Assina a exigência 402 e devolve o header de pagamento (KMS em prod). */
+  assinar: (exigencia: ExigenciaPagamento) => Promise<string>;
+  sellerUrl: string;
+  sellerPayTo: string;
+}
+
+interface ToolSpec {
+  name: string;
+  description: string;
+  inputSchema: { json: unknown };
+}
+
+const COTACAO_SCHEMA = {
+  type: 'object',
+  properties: {
+    origem: { type: 'string' },
+    destino: { type: 'string' },
+    pesoKg: { type: 'number' },
+    volumeM3: { type: 'number' },
+  },
+  required: ['origem', 'destino', 'pesoKg', 'volumeM3'],
+};
+
+const TOOLS: ToolSpec[] = [
+  {
+    name: 'listar_ofertas',
+    description: 'Lista as ofertas do seller: preço em USDC, cobertura e atualização.',
+    inputSchema: { json: { type: 'object', properties: {} } },
+  },
+  {
+    name: 'consultar_economica',
+    description: 'Compra cotações da rede econômica (preço e prazo em dias por rota/peso/volume).',
+    inputSchema: { json: COTACAO_SCHEMA },
+  },
+  {
+    name: 'consultar_expressa',
+    description: 'Compra cotações da rede expressa (janela de coleta e hora prevista de entrega).',
+    inputSchema: { json: COTACAO_SCHEMA },
+  },
+  {
+    name: 'consultar_pontualidade',
+    description:
+      'Compra o histórico de pontualidade por transportadora e rota (%, período, amostra).',
+    inputSchema: {
+      json: {
+        type: 'object',
+        properties: {
+          transportadora: { type: 'string' },
+          rota: { type: 'string' },
+        },
+      },
+    },
+  },
+];
+
+export interface ResultadoTarefa {
+  resposta: string;
+  totalGastoUsdc: number;
+  compras: { ferramenta: string; valorUsdc: number }[];
+  bloqueios: { ferramenta: string; motivo: string }[];
+}
+
+interface CompraPaga {
+  ferramenta: string;
+  caminho: string;
+  method: 'GET' | 'POST';
+}
+
+const PAGAS: Record<string, CompraPaga> = {
+  consultar_economica: {
+    ferramenta: 'consultar_economica',
+    caminho: '/rede-economica/cotacoes',
+    method: 'POST',
+  },
+  consultar_expressa: {
+    ferramenta: 'consultar_expressa',
+    caminho: '/rede-expressa/cotacoes',
+    method: 'POST',
+  },
+  consultar_pontualidade: {
+    ferramenta: 'consultar_pontualidade',
+    caminho: '/historico/pontualidade',
+    method: 'GET',
+  },
+};
+
+const SYSTEM =
+  'Você escolhe a transportadora que atende ao prazo do usuário. ' +
+  'Compre só a informação que muda a decisão: se uma única expressa cumprir ' +
+  'o prazo, encerre; se duas cumprirem e a diferença de preço for aceitável, ' +
+  'consulte a pontualidade. Se o prazo for folgado, a rede econômica basta. ' +
+  'Responda com a escolha, a justificativa e o total gasto.';
+
+const MAX_RODADAS = 8;
+
+async function executarFerramenta(
+  name: string,
+  input: Record<string, unknown>,
+  deps: AgenteDeps,
+  orcamento: Orcamento,
+  rastreio: Pick<ResultadoTarefa, 'compras' | 'bloqueios'>,
+): Promise<unknown> {
+  if (name === 'listar_ofertas') {
+    const res = await deps.http({ method: 'GET', url: `${deps.sellerUrl}/ofertas` });
+    return res.body;
+  }
+  const paga = PAGAS[name];
+  if (paga === undefined) return { erro: `ferramenta desconhecida: ${name}` };
+
+  const pedido = async (headers?: Record<string, string>) =>
+    deps.http({
+      method: paga.method,
+      url: `${deps.sellerUrl}${paga.caminho}`,
+      ...(name === 'consultar_pontualidade' ? {} : { body: input }),
+      ...(headers === undefined ? {} : { headers }),
+    });
+
+  const primeiro = await pedido();
+  if (primeiro.status !== 402) return primeiro.body;
+
+  const accepts = (primeiro.body as { accepts?: ExigenciaPagamento[] }).accepts;
+  const exigencia = accepts?.[0];
+  if (exigencia === undefined) {
+    return { erro: 'resposta 402 sem exigência de pagamento' };
+  }
+  const v = validarExigencia(exigencia, { payTo: deps.sellerPayTo }, orcamento);
+  if (!v.ok) {
+    registrarDecisao({ autorizada: false, motivo: v.motivo, recurso: paga.caminho });
+    rastreio.bloqueios.push({ ferramenta: name, motivo: v.motivo });
+    return { erro: `compra bloqueada antes da assinatura: ${v.motivo}` };
+  }
+
+  registrarDecisao({
+    autorizada: true,
+    valorUsdc: v.valorUsdc,
+    recurso: paga.caminho,
+  });
+  try {
+    const assinatura = await deps.assinar(exigencia);
+    const pago = await pedido({ 'payment-signature': assinatura });
+    if (pago.status === 200) {
+      orcamento.confirmar(v.reserva);
+      rastreio.compras.push({ ferramenta: name, valorUsdc: v.valorUsdc });
+      return pago.body;
+    }
+    orcamento.liberar(v.reserva);
+    return { erro: `pagamento rejeitado pelo seller (HTTP ${String(pago.status)})` };
+  } catch (e) {
+    orcamento.liberar(v.reserva);
+    throw e;
+  }
+}
+
+/**
+ * Executa a tarefa com o modelo: conversa → toolUse → toolResult até
+ * `endTurn` ou o limite de rodadas. O teto vem de `tetoUsdc` (backend);
+ * nada na conversa pode alterá-lo.
+ */
+export async function executarTarefa(
+  pedido: string,
+  deps: AgenteDeps,
+  tetoUsdc = Number(TETO_PADRAO_USDC),
+): Promise<ResultadoTarefa> {
+  const orcamento = new Orcamento(tetoUsdc);
+  const rastreio = { compras: [], bloqueios: [] } as Pick<ResultadoTarefa, 'compras' | 'bloqueios'>;
+  const mensagens: Mensagem[] = [
+    { role: 'user', content: [{ text: `${SYSTEM}\n\nTarefa: ${pedido}` }] },
+  ];
+
+  for (let rodada = 0; rodada < MAX_RODADAS; rodada++) {
+    const saida = await deps.converse(mensagens, TOOLS);
+    const msg = saida.message;
+    if (msg === undefined) break;
+    mensagens.push(msg);
+
+    const toolUses = msg.content.filter((b): b is BlocoToolUse => 'toolUse' in b);
+    if (saida.stopReason === 'end_turn' || toolUses.length === 0) {
+      const texto = msg.content
+        .filter((b): b is BlocoTexto => 'text' in b)
+        .map((b) => b.text)
+        .join('\n');
+      return {
+        resposta: texto,
+        totalGastoUsdc: orcamento.gastoConfirmadoUsdc,
+        ...rastreio,
+      };
+    }
+
+    const resultados: Bloco[] = [];
+    for (const t of toolUses) {
+      const json = await executarFerramenta(
+        t.toolUse.name,
+        t.toolUse.input,
+        deps,
+        orcamento,
+        rastreio,
+      );
+      resultados.push({
+        toolResult: { toolUseId: t.toolUse.toolUseId, content: [{ json }] },
+      });
+    }
+    mensagens.push({ role: 'user', content: resultados });
+  }
+
+  return {
+    resposta: 'limite de rodadas atingido',
+    totalGastoUsdc: orcamento.gastoConfirmadoUsdc,
+    ...rastreio,
+  };
+}
