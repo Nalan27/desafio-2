@@ -1,5 +1,73 @@
-import { Stack } from 'aws-cdk-lib';
+import { join } from 'node:path';
 
-// Issue #20: Lambda (seller/dist, handler lambda.handler) + API Gateway
-// HTTP API. Por ora a stack existe para o synth e o cdk-nag.
-export class SellerStack extends Stack {}
+import { CfnOutput, Stack, Validations, type StackProps } from 'aws-cdk-lib';
+import { HttpApi, HttpMethod } from 'aws-cdk-lib/aws-apigatewayv2';
+import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import { Code, Function, Runtime } from 'aws-cdk-lib/aws-lambda';
+import type { Construct } from 'constructs';
+
+import { raizDoMonorepo } from '../paths.js';
+
+const raiz = raizDoMonorepo();
+
+// Seller: Lambda (handler src/lambda.handler no seller/dist) + API Gateway
+// HTTP API pública — clientes x402 pagam sem login.
+export class SellerStack extends Stack {
+  readonly apiUrl: string;
+
+  constructor(scope: Construct, id: string, props?: StackProps) {
+    super(scope, id, props);
+
+    const fn = new Function(this, 'SellerFn', {
+      runtime: Runtime.NODEJS_22_X,
+      code: Code.fromAsset(join(raiz, 'seller', 'dist')),
+      handler: 'src/lambda.handler',
+      memorySize: 256,
+      environment: {
+        // Endereço de destino do pagamento e URL do facilitador chegam por
+        // contexto do cdk deploy: -c sellerPayTo=0x… -c facilitatorUrl=https://…
+        SELLER_PAYTO: (this.node.tryGetContext('sellerPayTo') as string | undefined) ?? '',
+        FACILITATOR_URL: (this.node.tryGetContext('facilitatorUrl') as string | undefined) ?? '',
+      },
+    });
+    Validations.of(fn).acknowledge({
+      id: 'AwsSolutions-L1',
+      reason: 'DLQ não se aplica: a API responde na hora, não há reprocessamento.',
+    });
+    Validations.of(fn).acknowledge({
+      id: 'AwsSolutions-IAM5',
+      reason: 'wildcard apenas no ARN do log group gerenciado pelo CDK.',
+    });
+    Validations.of(fn).acknowledge({
+      id: 'AwsSolutions-IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]',
+      reason: 'policy gerenciada padrão de logs da Lambda; permissões amplas não se aplicam.',
+    });
+
+    const api = new HttpApi(this, 'SellerApi', { apiName: 'desafio-2-seller' });
+    const rotas = [
+      ...api.addRoutes({
+        path: '/{proxy+}',
+        methods: [HttpMethod.ANY],
+        integration: new HttpLambdaIntegration('SellerIntegration', fn),
+      }),
+      ...api.addRoutes({
+        path: '/',
+        methods: [HttpMethod.ANY],
+        integration: new HttpLambdaIntegration('SellerRoot', fn),
+      }),
+    ];
+    Validations.of(api).acknowledge({
+      id: 'AwsSolutions-APIG1',
+      reason: 'access logs do API GW omitidos na demo; CloudWatch da Lambda já registra.',
+    });
+    for (const rota of rotas) {
+      Validations.of(rota).acknowledge({
+        id: 'AwsSolutions-APIG4',
+        reason: 'seller x402 é público por design: o pagamento é a autorização.',
+      });
+    }
+
+    this.apiUrl = api.apiEndpoint;
+    new CfnOutput(this, 'SellerApiUrl', { value: api.apiEndpoint });
+  }
+}

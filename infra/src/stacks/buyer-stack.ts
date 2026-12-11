@@ -1,11 +1,21 @@
+import { join } from 'node:path';
+
 import { CfnOutput, RemovalPolicy, Stack, Validations, type StackProps } from 'aws-cdk-lib';
+import { HttpApi, HttpMethod } from 'aws-cdk-lib/aws-apigatewayv2';
+import { HttpUserPoolAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
+import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import { AccountRecovery, UserPool, UserPoolClient } from 'aws-cdk-lib/aws-cognito';
+import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { Key, KeySpec, KeyUsage } from 'aws-cdk-lib/aws-kms';
+import { Code, Function, Runtime } from 'aws-cdk-lib/aws-lambda';
 import type { Construct } from 'constructs';
 
-// Carteira do buyer (issue #7) + User Pool Cognito somente por convite
-// (issue #17): selfSignUp desligado, acesso só com usuário criado por
-// admin. Issue #18 adiciona a Lambda da API do buyer.
+import { raizDoMonorepo } from '../paths.js';
+
+const raiz = raizDoMonorepo();
+
+// Buyer: chave KMS da carteira (issue #7), User Pool somente convite
+// (issue #17) e Lambda + API Gateway protegida por JWT do pool (issue #18).
 export class BuyerStack extends Stack {
   constructor(scope: Construct, id: string, props?: StackProps) {
     super(scope, id, props);
@@ -21,8 +31,6 @@ export class BuyerStack extends Stack {
       id: 'AwsSolutions-KMS5',
       reason: 'ECC_SECG_P256K1 é assimétrica; o KMS não oferece rotação para SIGN_VERIFY.',
     });
-
-    new CfnOutput(this, 'CarteiraKeyArn', { value: carteira.keyArn });
 
     const pool = new UserPool(this, 'UserPool', {
       userPoolName: 'desafio-2-buyer',
@@ -49,7 +57,78 @@ export class BuyerStack extends Stack {
       authFlows: { userSrp: true },
     });
 
+    const modelId =
+      (this.node.tryGetContext('bedrockModelId') as string | undefined) ??
+      'us.anthropic.claude-haiku-4-5-20251001-v1:0';
+    const fn = new Function(this, 'BuyerFn', {
+      runtime: Runtime.NODEJS_22_X,
+      code: Code.fromAsset(join(raiz, 'buyer', 'dist')),
+      handler: 'src/lambda.handler',
+      memorySize: 512,
+      environment: {
+        KMS_KEY_ID: carteira.keyId,
+        USER_POOL_ID: pool.userPoolId,
+        USER_POOL_CLIENT_ID: client.userPoolClientId,
+        SELLER_URL: (this.node.tryGetContext('sellerUrl') as string | undefined) ?? '',
+        SELLER_PAYTO: (this.node.tryGetContext('sellerPayTo') as string | undefined) ?? '',
+        BEDROCK_MODEL_ID: modelId,
+      },
+    });
+
+    // Role de pagamento: kms:Sign apenas na chave do buyer (issue #20).
+    carteira.grant(fn, 'kms:Sign', 'kms:GetPublicKey');
+    // Bedrock: InvokeModel no modelo configurado.
+    fn.addToRolePolicy(
+      new PolicyStatement({
+        actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
+        resources: [
+          `arn:aws:bedrock:*::foundation-model/${modelId}`,
+          `arn:aws:bedrock:*:${Stack.of(this).account}:inference-profile/${modelId}`,
+        ],
+      }),
+    );
+    Validations.of(fn).acknowledge({
+      id: 'AwsSolutions-L1',
+      reason: 'DLQ não se aplica: a API responde na hora, não há reprocessamento.',
+    });
+    Validations.of(fn).acknowledge({
+      id: 'AwsSolutions-IAM5',
+      reason: 'wildcards em região de inference-profile e ARN de log gerenciado pelo CDK.',
+    });
+    Validations.of(fn).acknowledge({
+      id: 'AwsSolutions-IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]',
+      reason: 'policy gerenciada padrão de logs da Lambda; permissões amplas não se aplicam.',
+    });
+
+    const authorizer = new HttpUserPoolAuthorizer('CognitoAuth', pool, {
+      userPoolClients: [client],
+    });
+    const api = new HttpApi(this, 'BuyerApi', { apiName: 'desafio-2-buyer' });
+    api.addRoutes({
+      path: '/{proxy+}',
+      methods: [HttpMethod.ANY],
+      integration: new HttpLambdaIntegration('BuyerIntegration', fn),
+      authorizer,
+    });
+    // /saude fica pública (health check, sem authorizer).
+    for (const rota of api.addRoutes({
+      path: '/saude',
+      methods: [HttpMethod.GET],
+      integration: new HttpLambdaIntegration('BuyerSaude', fn),
+    })) {
+      Validations.of(rota).acknowledge({
+        id: 'AwsSolutions-APIG4',
+        reason: 'health check público por design; as demais rotas usam JWT do Cognito.',
+      });
+    }
+    Validations.of(api).acknowledge({
+      id: 'AwsSolutions-APIG1',
+      reason: 'access logs do API GW omitidos na demo; CloudWatch da Lambda já registra.',
+    });
+
+    new CfnOutput(this, 'CarteiraKeyArn', { value: carteira.keyArn });
     new CfnOutput(this, 'UserPoolId', { value: pool.userPoolId });
     new CfnOutput(this, 'UserPoolClientId', { value: client.userPoolClientId });
+    new CfnOutput(this, 'BuyerApiUrl', { value: api.apiEndpoint });
   }
 }
