@@ -5,7 +5,7 @@ set -euo pipefail
 
 file="$(dirname "$0")/../.github/rulesets/main.json"
 repo="${1:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
-name="$(jq -r .name "$file")"
+name="$(node -e "console.log(JSON.parse(require('fs').readFileSync('$file','utf8')).name)")"
 
 id="$(gh api "repos/$repo/rulesets" --jq ".[] | select(.name == \"$name\") | .id")"
 
