@@ -1,0 +1,17 @@
+# Regras Semgrep do projeto. Severidade WARNING: anota no PR, quem bloqueia é p/default ERROR.
+rules:
+  - id: no-hardcoded-private-key
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Chave privada embutida no código. A carteira do buyer usa AWS KMS;
+      nunca coloque private key/seed em código, env ou config commitado.
+    pattern-regex: '(?i)(private[_-]?key|secret[_-]?key|seed[_-]?phrase)\s*[:=]\s*["''][^"''\s]{8,}'
+
+  - id: no-process-env-in-logs
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      Possível vazamento de variável de ambiente em log. Confirme que $ENV
+      não carrega segredo antes de manter esta linha.
+    pattern: console.log(..., process.env.$ENV, ...)
