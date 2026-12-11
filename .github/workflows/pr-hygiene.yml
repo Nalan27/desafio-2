@@ -9,7 +9,8 @@ on:
   pull_request_target: # zizmor: ignore[dangerous-triggers] no checkout, metadata only
     types: [opened, edited, synchronize, reopened]
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
   pr-title:
