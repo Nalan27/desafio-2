@@ -1,0 +1,2 @@
+# LF em qualquer plataforma: o Prettier exige lf (ver .editorconfig).
+* text=auto eol=lf
