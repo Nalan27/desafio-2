@@ -1,0 +1,12 @@
+# Who must approve changes, per folder (enforced by the `main` ruleset).
+# Replace the handles with teams when the repo has more maintainers, e.g. @org/platform.
+
+*                 @Nalan27
+
+# Infra: IAM, CDK stacks, KMS, Cognito. Needs someone from platform.
+/infra/           @Nalan27
+
+# The pipeline itself is attack surface: workflows, rules and exceptions.
+/.github/         @Nalan27
+/.semgrep/        @Nalan27
+/.pre-commit-config.yaml @Nalan27
