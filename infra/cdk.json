@@ -1,0 +1,9 @@
+{
+  "app": "node dist/src/app.js",
+  "output": "cdk.out",
+  "requireApproval": "never",
+  "context": {
+    "@aws-cdk/aws-lambda:useCdkManagedLogGroup": true,
+    "@aws-cdk/aws-lambda:createDefaultPolicies": false
+  }
+}
