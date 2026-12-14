@@ -4,6 +4,7 @@
 // PAYMENT-SIGNATURE é verificado e liquidado pelo facilitador.
 
 import {
+  ROTAS,
   cotacoesEconomicas,
   cotacoesExpressas,
   historicoPontualidade,
@@ -88,6 +89,17 @@ function cotacaoValida(body: unknown): body is CotacaoRequest {
   );
 }
 
+/** Rota pedida fora da cobertura publicada em /ofertas (ou null se coberta/ausente). */
+function rotaNaoCoberta(oferta: Oferta, req: Request): string | null {
+  const rota =
+    oferta.caminho === '/historico/pontualidade'
+      ? req.query?.['rota']
+      : cotacaoValida(req.body)
+        ? `${req.body.origem}-${req.body.destino}`
+        : undefined;
+  return rota === undefined || (ROTAS as readonly string[]).includes(rota) ? null : rota;
+}
+
 function recurso(oferta: Oferta, req: Request, agora: Date): unknown {
   if (oferta.caminho === '/historico/pontualidade') {
     return {
@@ -117,6 +129,12 @@ export async function handleRequest(req: Request, deps: Deps = {}): Promise<Resp
   if (oferta === undefined) return json(404, { erro: 'rota não encontrada' });
   if (req.method !== oferta.metodo) {
     return json(405, { erro: `use ${oferta.metodo} ${oferta.caminho}` });
+  }
+
+  // Rota sem cobertura não é anunciada nem cobrada: o cliente não paga por lista vazia.
+  const foraDaCobertura = rotaNaoCoberta(oferta, req);
+  if (foraDaCobertura !== null) {
+    return json(422, { erro: `rota ${foraDaCobertura} fora da cobertura`, cobertura: ROTAS });
   }
 
   const header = req.headers?.['payment-signature'];

@@ -138,17 +138,25 @@ const PAGAS: Record<string, CompraPaga> = {
 
 const SYSTEM = `Você escolhe a transportadora que atende ao prazo do usuário.
 
-Compra de dados: compre só a informação que muda a decisão. Se uma única
-expressa cumprir o prazo, encerre; se duas cumprirem e a diferença de preço
-for aceitável, consulte a pontualidade. Se o prazo for folgado, a rede
-econômica basta.
+Comece por listar_ofertas (gratuita): ela traz preço e rotas cobertas. Se a
+rota pedida não estiver coberta, responda só com isso, sem comprar nada.
+
+Compra de dados: compre só a informação que muda a decisão.
+- Prazo folgado (cabe em 3 dias ou mais): a rede econômica basta.
+- Prazo apertado (horário-limite em até 2 dias): vá direto à expressa e não
+  compre a econômica.
+- Se uma única expressa cumprir o prazo, encerre; se duas cumprirem e a
+  diferença de preço for aceitável, consulte a pontualidade.
+- Se a pontualidade não puder ser consultada, escolha a mais barata entre as
+  que cumprem.
 
 Prazo: os horários das cotações vêm em ISO com offset (-03:00 = Brasília).
 Uma opção CUMPRE o prazo quando a entrega prevista é igual ou ANTERIOR ao
 limite — chegar antes nunca é problema. Resolva "hoje", "amanhã" e dias da
 semana a partir de "Agora" abaixo.
 
-Resposta: Markdown em português, concisa, sem emojis, exatamente neste formato:
+Resposta: Markdown em português, concisa, sem emojis nem símbolos como ✓,
+começando direto pelo título (nada antes dele), exatamente neste formato:
 
 ## <Transportadora> · rede <econômica|expressa>
 **Entrega prevista:** <dia da semana, dd/mm às HH:MM> · **Frete:** R$ <valor>
@@ -180,19 +188,46 @@ const registrarLiquidacao = (recurso: string, transacao: string | undefined) => 
   console.info(JSON.stringify({ evento: 'x402.liquidacao', recurso, transacao }));
 };
 
+/** Rota pedida à ferramenta: origem-destino nas cotações, `rota` na pontualidade. */
+const rotaDoInput = (input: Record<string, unknown>): string | undefined => {
+  const { origem, destino, rota } = input;
+  if (typeof origem === 'string' && typeof destino === 'string') return `${origem}-${destino}`;
+  return typeof rota === 'string' ? rota : undefined;
+};
+
+/** Rotas cobertas pela oferta em /ofertas; null se o seller não as publicar. */
+function coberturaDe(ofertas: unknown, caminho: string): readonly string[] | null {
+  const lista = (ofertas as { ofertas?: unknown } | null)?.ofertas;
+  if (!Array.isArray(lista)) return null;
+  const oferta = lista.find(
+    (o): o is { cobertura?: { rotas?: unknown } } =>
+      typeof o === 'object' && o !== null && (o as { caminho?: unknown }).caminho === caminho,
+  );
+  const rotas = oferta?.cobertura?.rotas;
+  return Array.isArray(rotas) && rotas.every((r) => typeof r === 'string') ? rotas : null;
+}
+
 async function executarFerramenta(
   name: string,
   input: Record<string, unknown>,
   deps: AgenteDeps,
   orcamento: Orcamento,
   rastreio: Pick<ResultadoTarefa, 'compras' | 'bloqueios'>,
+  ofertas: () => Promise<unknown>,
 ): Promise<unknown> {
-  if (name === 'listar_ofertas') {
-    const res = await deps.http({ method: 'GET', url: `${deps.sellerUrl}/ofertas` });
-    return res.body;
-  }
+  if (name === 'listar_ofertas') return ofertas();
   const paga = PAGAS[name];
   if (paga === undefined) return { erro: `ferramenta desconhecida: ${name}` };
+
+  // Rota fora da cobertura publicada: nem consulta a rota paga.
+  const rota = rotaDoInput(input);
+  const cobertura = coberturaDe(await ofertas(), paga.caminho);
+  if (rota !== undefined && cobertura !== null && !cobertura.includes(rota)) {
+    const motivo = `rota ${rota} fora da cobertura do seller (${cobertura.join(', ')})`;
+    registrarDecisao({ autorizada: false, motivo, recurso: paga.caminho });
+    rastreio.bloqueios.push({ ferramenta: name, motivo });
+    return { erro: `compra bloqueada antes da assinatura: ${motivo}` };
+  }
 
   const pedido = async (headers?: Record<string, string>) =>
     deps.http({
@@ -258,6 +293,11 @@ export async function executarTarefa(
   tetoUsdc = Number(TETO_PADRAO_USDC),
 ): Promise<ResultadoTarefa> {
   const orcamento = new Orcamento(tetoUsdc);
+  let cacheOfertas: Promise<unknown> | undefined;
+  const ofertas = () =>
+    (cacheOfertas ??= deps
+      .http({ method: 'GET', url: `${deps.sellerUrl}/ofertas` })
+      .then((r) => r.body));
   const rastreio = { compras: [], bloqueios: [] } as Pick<ResultadoTarefa, 'compras' | 'bloqueios'>;
   const mensagens: Mensagem[] = [
     {
@@ -297,6 +337,7 @@ export async function executarTarefa(
         deps,
         orcamento,
         rastreio,
+        ofertas,
       );
       resultados.push({
         toolResult: { toolUseId: t.toolUse.toolUseId, content: [{ json }] },
