@@ -4,6 +4,7 @@
 // chave KMS; em testes, dublês rodam sem AWS.
 
 import { Orcamento, TETO_PADRAO_USDC } from './orcamento.js';
+import { anotarPrazo } from './prazo.js';
 import { registrarDecisao, validarExigencia } from './validacao.js';
 import {
   type ExigenciaPagamento,
@@ -68,8 +69,13 @@ const COTACAO_SCHEMA = {
     destino: { type: 'string' },
     pesoKg: { type: 'number' },
     volumeM3: { type: 'number' },
+    limite: {
+      type: 'string',
+      description:
+        'Horário-limite de entrega em ISO 8601 com offset, ex.: 2026-12-16T12:00:00-03:00',
+    },
   },
-  required: ['origem', 'destino', 'pesoKg', 'volumeM3'],
+  required: ['origem', 'destino', 'pesoKg', 'volumeM3', 'limite'],
 };
 
 const TOOLS: ToolSpec[] = [
@@ -150,10 +156,15 @@ Compra de dados: compre só a informação que muda a decisão.
 - Se a pontualidade não puder ser consultada, escolha a mais barata entre as
   que cumprem.
 
-Prazo: os horários das cotações vêm em ISO com offset (-03:00 = Brasília).
-Uma opção CUMPRE o prazo quando a entrega prevista é igual ou ANTERIOR ao
-limite — chegar antes nunca é problema. Resolva "hoje", "amanhã" e dias da
-semana a partir de "Agora" abaixo.
+Prazo: passe sempre \`limite\` nas cotações. O sistema devolve em cada
+cotação \`entregaAte\`, \`cumpreLimite\` e \`folgaHoras\`, e indica
+\`maisBarataQueCumpre\`. Use esses campos — não compare horários por conta
+própria. Uma opção com \`cumpreLimite: false\` nunca pode ser recomendada como
+se cumprisse. Recomende a \`maisBarataQueCumpre\`, salvo quando a pontualidade
+justificar pagar até R$ 10 a mais por outra que também cumpra.
+
+Horários vêm em ISO com offset (-03:00 = Brasília). Resolva "hoje", "amanhã"
+e dias da semana a partir de "Agora" abaixo para montar o \`limite\`.
 
 Resposta: Markdown em português, concisa, sem emojis nem símbolos como ✓,
 começando direto pelo título (nada antes dele), exatamente neste formato:
@@ -229,11 +240,12 @@ async function executarFerramenta(
     return { erro: `compra bloqueada antes da assinatura: ${motivo}` };
   }
 
+  const { limite, ...cotacao } = input;
   const pedido = async (headers?: Record<string, string>) =>
     deps.http({
       method: paga.method,
       url: `${deps.sellerUrl}${paga.caminho}`,
-      ...(name === 'consultar_pontualidade' ? {} : { body: input }),
+      ...(name === 'consultar_pontualidade' ? {} : { body: cotacao }),
       ...(headers === undefined ? {} : { headers }),
     });
 
@@ -269,7 +281,7 @@ async function executarFerramenta(
         valorUsdc: v.valorUsdc,
         ...(transacao === undefined || transacao === '' ? {} : { transacao }),
       });
-      return pago.body;
+      return anotarPrazo(pago.body, limite, deps.agora?.() ?? new Date());
     }
     orcamento.liberar(v.reserva);
     const motivo = lerPagamentoExigido(pago)?.error;
