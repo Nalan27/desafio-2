@@ -7,7 +7,9 @@ import {
   type HttpResposta,
   type Mensagem,
 } from '../src/agente.js';
-import type { ExigenciaPagamento } from '../src/validacao.js';
+import { paraBase64, type ExigenciaPagamento } from '../src/x402.js';
+
+const atomico = (usdc: string) => String(Math.round(Number(usdc) * 1e6));
 
 const SELLER = '0x1234567890abcdef1234567890abcdef12345678';
 const BASE = 'http://seller.local';
@@ -16,7 +18,9 @@ const exigencia = (preco: string): ExigenciaPagamento => ({
   scheme: 'exact',
   network: 'eip155:84532',
   asset: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
-  maxAmountRequired: preco,
+  amount: atomico(preco),
+  maxTimeoutSeconds: 60,
+  extra: { name: 'USDC', version: '2' },
   payTo: SELLER,
 });
 
@@ -29,7 +33,7 @@ const PRECOS: Record<string, string> = {
 // Seller fake: /ofertas é grátis; rotas pagas exigem 402 e entregam o
 // recurso quando o header payment-signature chega.
 const httpFake =
-  (opts: { rejeitarPagamento?: boolean } = {}) =>
+  (opts: { rejeitarPagamento?: boolean; tx?: string } = {}) =>
   (req: {
     method: string;
     url: string;
@@ -42,15 +46,23 @@ const httpFake =
     }
     const preco = PRECOS[caminho];
     if (preco === undefined) return res({ status: 404, body: {} });
-    if (req.headers?.['payment-signature'] !== undefined) {
+    if (req.headers?.['PAYMENT-SIGNATURE'] !== undefined) {
       if (opts.rejeitarPagamento === true) return res({ status: 402, body: {} });
-      return res({ status: 200, body: { cotacoes: [`dado de ${caminho}`] } });
+      return res({
+        status: 200,
+        body: { cotacoes: [`dado de ${caminho}`] },
+        ...(opts.tx === undefined
+          ? {}
+          : {
+              headers: { 'payment-response': paraBase64({ success: true, transaction: opts.tx }) },
+            }),
+      });
     }
     return res({ status: 402, body: { x402Version: 2, accepts: [exigencia(preco)] } });
   };
 
 const assinarFake = (e: ExigenciaPagamento): Promise<string> =>
-  Promise.resolve(`assinado:${e.maxAmountRequired}`);
+  Promise.resolve(`assinado:${e.amount}`);
 
 // Converse fake: executa um roteiro — lista de toolUse seguida de texto.
 function converseScript(
@@ -90,6 +102,24 @@ const deps = (http: ReturnType<typeof httpFake>, converse: AgenteDeps['converse'
 const input = { origem: 'POA', destino: 'CWB', pesoKg: 10, volumeM3: 0.2 };
 
 describe('executarTarefa', () => {
+  it('informa ao modelo a data e hora atuais de Brasília', async () => {
+    const { converse, chamadas } = converseScript([], 'ok');
+    await executarTarefa('qualquer', {
+      ...deps(httpFake(), converse),
+      agora: () => new Date('2026-12-18T17:05:00Z'),
+    });
+    const texto = (chamadas[0]?.[0]?.content[0] as { text: string }).text;
+    expect(texto).toContain('Agora: sexta-feira, 18/12/2026, 14:05 (Brasília)');
+  });
+
+  it('registra o hash da liquidação vindo do PAYMENT-RESPONSE', async () => {
+    const { converse } = converseScript([{ name: 'consultar_economica', input }], 'ok');
+    const r = await executarTarefa('folgado', deps(httpFake({ tx: '0xfeed' }), converse));
+    expect(r.compras).toEqual([
+      { ferramenta: 'consultar_economica', valorUsdc: 0.01, transacao: '0xfeed' },
+    ]);
+  });
+
   it('compra útil: consulta expressa, paga 0,03 e responde com a escolha', async () => {
     const { converse, chamadas } = converseScript(
       [{ name: 'consultar_expressa', input }],

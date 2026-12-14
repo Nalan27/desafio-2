@@ -4,18 +4,10 @@
 // chaves, assinaturas ou dados sensíveis em nenhum retorno.
 
 import type { Orcamento, Reserva } from './orcamento.js';
+import { type ExigenciaPagamento, usdcDeAtomico } from './x402.js';
 
 export const REDE_ESPERADA = 'eip155:84532'; // Base Sepolia
 export const USDC_BASE_SEPOLIA = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
-
-/** Subconjunto do `accepts` de uma resposta 402 (x402 v2, scheme exact). */
-export interface ExigenciaPagamento {
-  scheme: string;
-  network: string;
-  asset: string;
-  maxAmountRequired: string;
-  payTo: string;
-}
 
 export type ResultadoValidacao =
   { ok: true; reserva: Reserva; valorUsdc: number } | { ok: false; motivo: string };
@@ -41,9 +33,10 @@ export function validarExigencia(
   if (exigencia.payTo.toLowerCase() !== esperado.payTo.toLowerCase()) {
     return { ok: false, motivo: 'destinatário diferente do seller esperado' };
   }
-  const valor = Number(exigencia.maxAmountRequired);
+  // `amount` em unidades atômicas (USDC: 6 casas) — "10000" = 0,01 USDC.
+  const valor = usdcDeAtomico(exigencia.amount);
   if (!Number.isFinite(valor) || valor <= 0) {
-    return { ok: false, motivo: `valor inválido: ${exigencia.maxAmountRequired}` };
+    return { ok: false, motivo: `valor inválido: ${exigencia.amount}` };
   }
   const reserva = orcamento.reservar(valor);
   if (reserva === null) {

@@ -6,8 +6,8 @@ import {
   USDC_BASE_SEPOLIA,
   registrarDecisao,
   validarExigencia,
-  type ExigenciaPagamento,
 } from '../src/validacao.js';
+import type { ExigenciaPagamento } from '../src/x402.js';
 
 const SELLER = '0x1234567890abcdef1234567890abcdef12345678';
 
@@ -15,7 +15,9 @@ const exigencia = (over: Partial<ExigenciaPagamento> = {}): ExigenciaPagamento =
   scheme: 'exact',
   network: REDE_ESPERADA,
   asset: USDC_BASE_SEPOLIA,
-  maxAmountRequired: '0.01',
+  amount: '10000',
+  maxTimeoutSeconds: 60,
+  extra: { name: 'USDC', version: '2' },
   payTo: SELLER,
   ...over,
 });
@@ -57,7 +59,7 @@ describe('validarExigencia', () => {
 
   it('bloqueia scheme desconhecido e valor inválido', () => {
     expect(valida(new Orcamento(0.05), exigencia({ scheme: 'upto' })).ok).toBe(false);
-    const r = valida(new Orcamento(0.05), exigencia({ maxAmountRequired: 'abc' }));
+    const r = valida(new Orcamento(0.05), exigencia({ amount: 'abc' }));
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.motivo).toContain('valor inválido');
   });
@@ -66,7 +68,7 @@ describe('validarExigencia', () => {
     const o = new Orcamento(0.03);
     o.confirmar(o.reservar(0.01) as string);
     o.confirmar(o.reservar(0.02) as string); // saldo zerado
-    const r = valida(o, exigencia({ maxAmountRequired: '0.02' }));
+    const r = valida(o, exigencia({ amount: '20000' }));
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.motivo).toContain('saldo insuficiente');
     // nada foi reservado: o saldo continua zero

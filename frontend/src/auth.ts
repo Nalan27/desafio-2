@@ -20,6 +20,8 @@ Amplify.configure({
 });
 
 export async function entrar(email: string, senha: string): Promise<void> {
+  // signIn falha com UserAlreadyAuthenticatedException se sobrou sessão.
+  await amplifySignOut();
   const res = await amplifySignIn({ username: email, password: senha });
   if (res.nextStep.signInStep !== 'DONE') {
     throw new Error(`login incompleto: ${res.nextStep.signInStep}`);

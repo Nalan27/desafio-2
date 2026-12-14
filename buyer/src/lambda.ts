@@ -21,7 +21,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { handleBuyerRequest, type ApiDeps, type ApiRequest, type ApiResponse } from './api.js';
 import { CarteiraKms, type KmsLike } from './carteira.js';
 import type { Mensagem } from './agente.js';
-import type { ExigenciaPagamento } from './validacao.js';
+import { assinarPagamento } from './x402.js';
 
 const env = (name: string): string => {
   const v = process.env[name];
@@ -75,14 +75,21 @@ function depsDoAmbiente(): ApiDeps {
         },
         ...(req.body === undefined ? {} : { body: JSON.stringify(req.body) }),
       });
-      const body: unknown = await res.json();
-      return { status: res.status, body };
+      const texto = await res.text();
+      let body: unknown = texto;
+      try {
+        body = JSON.parse(texto) as unknown;
+      } catch {
+        // resposta não-JSON: devolve o texto cru
+      }
+      return { status: res.status, body, headers: Object.fromEntries(res.headers) };
     },
-    assinar: async (exigencia: ExigenciaPagamento) => {
-      // O payload EIP-712 do x402 é montado aqui na integração da #13.
-      const digest = new Uint8Array(Buffer.from(JSON.stringify(exigencia), 'utf8').subarray(0, 32));
-      const sig = await carteira().assinarDigest(digest);
-      return Buffer.from(sig).toString('hex');
+    assinar: async (exigencia, recurso) => {
+      const c = carteira();
+      return assinarPagamento(exigencia, recurso, {
+        endereco: () => c.endereco(),
+        assinarDigest: (d) => c.assinarDigest(d),
+      });
     },
     converse: async (mensagens, tools) => {
       const out = await bedrock.send(
@@ -101,9 +108,13 @@ function depsDoAmbiente(): ApiDeps {
       try {
         const { payload } = await jwtVerify(token, jwks(), {
           issuer: `https://cognito-idp.${env('AWS_REGION')}.amazonaws.com/${env('USER_POOL_ID')}`,
-          audience: env('USER_POOL_CLIENT_ID'),
         });
-        return typeof payload.sub === 'string' ? { sub: payload.sub } : null;
+        // Access token do Cognito não tem `aud`: o cliente vem em `client_id`.
+        const valido =
+          payload['token_use'] === 'access' &&
+          payload['client_id'] === env('USER_POOL_CLIENT_ID') &&
+          typeof payload.sub === 'string';
+        return valido ? { sub: payload.sub as string } : null;
       } catch {
         return null;
       }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  isoLocal,
   cotacoesEconomicas,
   cotacoesExpressas,
   historicoPontualidade,
@@ -12,10 +13,11 @@ const req = (rota: string): CotacaoRequest => {
   return { origem, destino, pesoKg: 10, volumeM3: 0.2 };
 };
 
-// Prazos em hora local convertidos para ISO, para o teste ser estável em
-// qualquer fuso (as entregas saem de `Date` local → toISOString).
-const sexta12h = new Date(2026, 11, 11, 12, 0, 0).toISOString();
-const quinta14h = new Date(2026, 11, 10, 14, 0, 0).toISOString();
+// Prazos em hora local; as entregas saem em ISO com offset do fuso local.
+const sexta12h = new Date(2026, 11, 11, 12, 0, 0).getTime();
+const quinta14h = new Date(2026, 11, 10, 14, 0, 0).getTime();
+const ate = (limite: number) => (c: { entregaPrevista: string }) =>
+  new Date(c.entregaPrevista).getTime() <= limite;
 
 describe('cotacoesEconomicas', () => {
   it('retorna preço e prazo em dias por transportadora, ordenado por preço', () => {
@@ -39,7 +41,7 @@ describe('cotacoesExpressas', () => {
   it('cenário "só 1 expressa cumpre o prazo": consulta qua 16h, POA-GRU, prazo sex 12h', () => {
     const agora = new Date(2026, 11, 9, 16, 0, 0);
     const cotacoes = cotacoesExpressas(req('POA-GRU'), agora);
-    const noPrazo = cotacoes.filter((c) => c.entregaPrevista <= sexta12h);
+    const noPrazo = cotacoes.filter(ate(sexta12h));
     expect(noPrazo).toHaveLength(1);
     expect(noPrazo[0]?.transportadora).toBe('JetCarga');
   });
@@ -47,7 +49,7 @@ describe('cotacoesExpressas', () => {
   it('cenário "2 cumprem com diferença de R$ 6": consulta qua 10h, POA-CWB, prazo qui 14h', () => {
     const agora = new Date(2026, 11, 9, 10, 0, 0);
     const cotacoes = cotacoesExpressas(req('POA-CWB'), agora);
-    const noPrazo = cotacoes.filter((c) => c.entregaPrevista <= quinta14h);
+    const noPrazo = cotacoes.filter(ate(quinta14h));
     const nomes = noPrazo.map((c) => c.transportadora);
     expect(nomes).toContain('Veloz');
     expect(nomes).toContain('TransLog');
@@ -90,5 +92,14 @@ describe('historicoPontualidade', () => {
     expect(historicoPontualidade({ rota: 'POA-CWB' })).toHaveLength(5);
     expect(historicoPontualidade().length).toBeGreaterThan(5);
     expect(historicoPontualidade({ transportadora: 'Inexistente' })).toEqual([]);
+  });
+});
+
+describe('isoLocal', () => {
+  it('formata no fuso local com offset explícito e preserva o instante', () => {
+    const d = new Date(2026, 11, 18, 11, 5, 9);
+    const s = isoLocal(d);
+    expect(s).toMatch(/^2026-12-18T11:05:09[+-]\d{2}:\d{2}$/);
+    expect(new Date(s).getTime()).toBe(d.getTime());
   });
 });

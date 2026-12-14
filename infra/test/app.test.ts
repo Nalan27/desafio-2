@@ -1,19 +1,11 @@
-import { execSync } from 'node:child_process';
-
 import { App, Validations } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { AwsSolutionsChecks } from 'cdk-nag';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { BuyerStack } from '../src/stacks/buyer-stack.js';
 import { FrontendStack } from '../src/stacks/frontend-stack.js';
 import { SellerStack } from '../src/stacks/seller-stack.js';
-
-// As Lambdas usam Code.fromAsset('../seller/dist' e '../buyer/dist'):
-// o build precisa rodar antes do synth.
-beforeAll(() => {
-  execSync('npm run build -w @desafio-2/seller -w @desafio-2/buyer', { stdio: 'inherit' });
-}, 60000);
 
 const montar = () => {
   const app = new App();
@@ -37,7 +29,7 @@ describe('app CDK', () => {
 
   it('seller: Lambda + HTTP API pública', { timeout: 30000 }, () => {
     const t = Template.fromStack(montar().seller);
-    t.hasResourceProperties('AWS::Lambda::Function', { Runtime: 'nodejs22.x' });
+    t.hasResourceProperties('AWS::Lambda::Function', { Runtime: 'nodejs22.x', Timeout: 20 });
     t.hasResource('AWS::ApiGatewayV2::Api', {});
     t.hasResourceProperties('AWS::ApiGatewayV2::Route', {
       RouteKey: 'ANY /{proxy+}',
@@ -85,16 +77,16 @@ describe('app CDK', () => {
     },
   );
 
-  it('frontend: S3 privado + CloudFront', { timeout: 30000 }, () => {
+  it('frontend: Amplify sem build automático (deploy manual)', { timeout: 30000 }, () => {
     const t = Template.fromStack(montar().frontend);
-    t.hasResourceProperties('AWS::S3::Bucket', {
-      PublicAccessBlockConfiguration: {
-        BlockPublicAcls: true,
-        BlockPublicPolicy: true,
-        IgnorePublicAcls: true,
-        RestrictPublicBuckets: true,
-      },
+    t.hasResourceProperties('AWS::Amplify::App', {
+      Platform: 'WEB',
+      // o ponto precisa estar escapado, senão assets .js caem no index.html
+      CustomRules: [Match.objectLike({ Source: Match.stringLikeRegexp(String.raw`\|\\.\(\?!`) })],
     });
-    t.hasResource('AWS::CloudFront::Distribution', {});
+    t.hasResourceProperties('AWS::Amplify::Branch', {
+      BranchName: 'main',
+      EnableAutoBuild: false,
+    });
   });
 });
