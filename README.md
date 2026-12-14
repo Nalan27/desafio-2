@@ -42,12 +42,12 @@ conferida contra o contrato USDC on-chain.
 
 ### Onde parei / próximos passos
 
-Todo o trabalho de 13–14/12 está **numa branch local** (`feat/21-deploy-x402-real`), ainda sem PR.
+Todo o trabalho de 13–14/12 está no **PR #57** (`feat/21-deploy-x402-real`), com todos os checks verdes e aguardando merge.
 O que já está deployado na AWS corresponde a esse código.
 
 1. **Validar o visual novo da resposta** (Markdown renderizado + horários em Brasília) com o
    pedido "Entregar até sexta às 12h, 10 kg, POA→CWB" — último deploy ainda não testado pela tela.
-2. **Abrir o PR** dessa branch (CI completa) e fazer o merge.
+2. **Fazer o merge do PR #57.**
 3. **Evidências (#22, #23):** 401 sem token; cenários compra útil, teto insuficiente (`0.01`)
    e dados gratuitos suficientes (teto `0`). Registrar pedido, teto, resultado e hashes.
 4. **#24 viabilidade (Base Mainnet), #25 KPI (baseline vs agente), #26 README final.**
@@ -94,7 +94,7 @@ Requisitos: Node 24 (`.nvmrc`), `uv` para pre-commit/semgrep.
 | #8 Faucet Base Sepolia (USDC)                 | ✅ 20 USDC no buyer    |
 | #9 API base do seller + ofertas gratuitas     | ✅ merged #39          |
 | #10–12 Rotas pagas entregam recurso pós-402   | ✅ merged #47–48       |
-| #13 Cliente x402 + 1ª compra Base Sepolia     | ✅ tx 0x671e… (branch) |
+| #13 Cliente x402 + 1ª compra Base Sepolia     | ✅ tx 0x671e… (PR #57) |
 | #14 Orçamento por tarefa (teto backend)       | ✅ merged #40          |
 | #15 Validação antes de assinar                | ✅ merged #44          |
 | #16 Agente Bedrock (ferramentas + loop)       | ✅ merged #46          |
