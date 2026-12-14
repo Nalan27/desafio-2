@@ -57,7 +57,7 @@ $ curl -i -X POST "$B/tarefas" -d '{"pedido":"Frete POA->CWB ...","tetoUsdc":0.0
 HTTP/1.1 401 Unauthorized
 {"message":"Unauthorized"}
 
-$ curl -i -X POST "$B/tarefas" -H 'authorization: Bearer abc.def.ghi' -d '{"pedido":"x"}'
+$ curl -i -X POST "$B/tarefas" -H "authorization: Bearer $TOKEN_INVALIDO" -d '{"pedido":"x"}'   # qualquer string que não seja um JWT do User Pool
 HTTP/1.1 401 Unauthorized
 {"message":"Unauthorized"}
 ```
