@@ -11,15 +11,15 @@ Enunciado: [docs/desafio-2.md](docs/desafio-2.md) · Pipeline de qualidade: [doc
 
 Prazo de entrega: 15/12/2026 23:59.
 
-## Estado atual (11/12/2026)
+## Estado atual (12/12/2026)
 
-**Fundação concluída.** Monorepo TypeScript com portões de qualidade do workshop ativos e verificados end-to-end.
+**Implementação de código essencialmente concluída.** Seller, buyer (agente + orçamento + validação + KMS + API protegida), frontend e stacks CDK prontos em código; faltam deploy manual, faucet e evidências on-chain.
 
 ```
-seller/    API x402 (a implementar — issues #9–12)
-buyer/     Agente Bedrock + KMS + teto de gasto (a implementar — issues #13–16)
-frontend/  React + Vite + Cognito (a implementar — issue #19)
-infra/     AWS CDK (a implementar — issues #6, #20)
+seller/    API x402: ofertas gratuitas + 3 rotas pagas (402 → recurso) — implementada
+buyer/     agente Bedrock + cliente x402 + orçamento + carteira KMS + API Cognito — implementado
+frontend/  React + Vite + login Cognito (Amplify) + chat — implementado
+infra/     3 stacks CDK (seller, buyer, frontend) + cdk-nag sem pendências — implementado
 docs/      enunciado + pipeline.md
 scripts/   apply-ruleset.sh
 ```
@@ -42,14 +42,31 @@ Requisitos: Node 24 (`.nvmrc`), `uv` para pre-commit/semgrep.
 
 ### Progresso por issue
 
-| Issue                                    | Status             |
-| ---------------------------------------- | ------------------ |
-| #1 Monorepo                              | ✅ #29             |
-| #2 CI (lint, testes, build — sem deploy) | ✅ #30             |
-| #3 Ruleset + CODEOWNERS + PR template    | ✅ #31 (+ fix #33) |
-| #4 AGENTS.md + `.env.example` fictícios  | ✅ #35             |
-| #5 Dados fictícios de logística          | ⬜ próxima         |
-| #6+                                      | ⬜                 |
+| Issue                                        | Status               |
+| -------------------------------------------- | -------------------- |
+| #1 Monorepo                                  | ✅ merged #29        |
+| #2 CI (lint, testes, build — sem deploy)     | ✅ merged #30        |
+| #3 Ruleset + CODEOWNERS + PR template        | ✅ merged #31 (+#33) |
+| #4 AGENTS.md + `.env.example` fictícios      | ✅ merged #35        |
+| #5 Dados fictícios de logística              | ✅ merged #38        |
+| #6 Projeto CDK + cdk-nag                     | ✅ merged #43        |
+| #7 Carteira buyer em KMS (`ECC_SECG_P256K1`) | 🟡 aberta #49        |
+| #8 Faucet Base Sepolia (USDC)                | ⬜ depende de AWS    |
+| #9 API base do seller + ofertas gratuitas    | ✅ merged #39        |
+| #10–12 Rotas pagas entregam recurso pós-402  | ✅ merged #47–48     |
+| #13 Cliente x402 + 1ª compra Base Sepolia    | ⬜ depende de #7–8   |
+| #14 Orçamento por tarefa (teto backend)      | ✅ merged #40        |
+| #15 Validação antes de assinar               | ✅ merged #44        |
+| #16 Agente Bedrock (ferramentas + loop)      | ✅ merged #46        |
+| #17 Cognito somente convite                  | 🟡 aberta #50        |
+| #18 API do buyer protegida por token         | 🟡 aberta #51        |
+| #19 Frontend React + Cognito                 | 🟡 aberta #52        |
+| #20 Stacks completas (Lambda/API/KMS/S3+CF)  | 🟡 aberta #53        |
+| #21 Deploy manual AWS + testes end-to-end    | ⬜ manual            |
+| #22–26 Evidências, viabilidade, KPI, README  | ⬜ depende do deploy |
+| #27 Apresentação (6 min) + vídeo backup      | ⬜                   |
+| #28 (opcional) MetaMask humano               | ⬜                   |
+| Dependabot: aws-cdk-lib/minimatch            | 🟡 aberta #45        |
 
 ### Notas
 
