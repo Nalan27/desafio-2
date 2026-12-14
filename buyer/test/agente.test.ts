@@ -140,6 +140,32 @@ describe('executarTarefa', () => {
     expect(ultimo?.content[0]).toHaveProperty('toolResult');
   });
 
+  it('limite não vai ao seller e o resultado volta anotado com o prazo', async () => {
+    const corpos: unknown[] = [];
+    const http: AgenteDeps['http'] = (req) => {
+      if (req.headers?.['PAYMENT-SIGNATURE'] === undefined) return httpFake()(req);
+      corpos.push(req.body);
+      return Promise.resolve({
+        status: 200,
+        body: {
+          cotacoes: [
+            { transportadora: 'Veloz', precoBrl: 83, entregaPrevista: '2026-12-16T11:00:00-03:00' },
+          ],
+        },
+      });
+    };
+    const { converse, chamadas } = converseScript(
+      [{ name: 'consultar_expressa', input: { ...input, limite: '2026-12-16T08:00:00-03:00' } }],
+      'ok',
+    );
+    await executarTarefa('pedido', deps(http, converse));
+    expect(corpos).toEqual([input]);
+    const resultado = chamadas[1]?.at(-1)?.content[0] as {
+      toolResult: { content: { json: { cotacoes: { cumpreLimite: boolean }[] } }[] };
+    };
+    expect(resultado.toolResult.content[0]?.json.cotacoes[0]?.cumpreLimite).toBe(false);
+  });
+
   it('teto insuficiente: a compra é bloqueada antes da assinatura', async () => {
     const { converse } = converseScript(
       [
