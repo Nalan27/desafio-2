@@ -4,7 +4,13 @@
 // pelo script de primeira compra na Base Sepolia.
 
 import type { Orcamento } from './orcamento.js';
-import { type ExigenciaPagamento, registrarDecisao, validarExigencia } from './validacao.js';
+import { registrarDecisao, validarExigencia } from './validacao.js';
+import {
+  type ExigenciaPagamento,
+  lerLiquidacao,
+  lerPagamentoExigido,
+  type RecursoX402,
+} from './x402.js';
 
 export interface HttpCliente {
   (req: {
@@ -12,15 +18,16 @@ export interface HttpCliente {
     url: string;
     body?: unknown;
     headers?: Record<string, string>;
-  }): Promise<{ status: number; body: unknown }>;
+  }): Promise<{ status: number; body: unknown; headers?: Record<string, string> }>;
 }
 
 export type ResultadoCompra =
-  { ok: true; dados: unknown; valorUsdc: number } | { ok: false; motivo: string };
+  | { ok: true; dados: unknown; valorUsdc: number; transacao?: string }
+  | { ok: false; motivo: string };
 
 export interface ClienteX402Deps {
   http: HttpCliente;
-  assinar: (exigencia: ExigenciaPagamento) => Promise<string>;
+  assinar: (exigencia: ExigenciaPagamento, recurso?: RecursoX402) => Promise<string>;
   sellerPayTo: string;
 }
 
@@ -45,8 +52,8 @@ export async function comprar(
     return { ok: false, motivo: `HTTP ${String(primeiro.status)} inesperado` };
   }
 
-  const accepts = (primeiro.body as { accepts?: ExigenciaPagamento[] }).accepts;
-  const exigencia = accepts?.[0];
+  const exigido = lerPagamentoExigido(primeiro);
+  const exigencia = exigido?.accepts[0];
   if (exigencia === undefined) {
     return { ok: false, motivo: 'resposta 402 sem exigência de pagamento' };
   }
@@ -59,11 +66,11 @@ export async function comprar(
   registrarDecisao({ autorizada: true, valorUsdc: v.valorUsdc, recurso: req.url });
 
   try {
-    const assinatura = await deps.assinar(exigencia);
+    const assinatura = await deps.assinar(exigencia, exigido?.resource);
     const pago = await deps.http({
       method: req.method,
       url: req.url,
-      headers: { 'payment-signature': assinatura },
+      headers: { 'PAYMENT-SIGNATURE': assinatura },
       ...(req.body === undefined ? {} : { body: req.body }),
     });
     if (pago.status !== 200) {
@@ -71,7 +78,13 @@ export async function comprar(
       return { ok: false, motivo: `seller recusou o pagamento (HTTP ${String(pago.status)})` };
     }
     orcamento.confirmar(v.reserva);
-    return { ok: true, dados: pago.body, valorUsdc: v.valorUsdc };
+    const transacao = lerLiquidacao(pago.headers)?.transaction;
+    return {
+      ok: true,
+      dados: pago.body,
+      valorUsdc: v.valorUsdc,
+      ...(transacao === undefined || transacao === '' ? {} : { transacao }),
+    };
   } catch (e) {
     orcamento.liberar(v.reserva);
     throw e;

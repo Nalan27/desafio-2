@@ -222,22 +222,42 @@ export function cotacoesEconomicas(req: CotacaoRequest): CotacaoEconomica[] {
     .sort((a, b) => a.precoBrl - b.precoBrl);
 }
 
+/**
+ * ISO 8601 no fuso local com offset explícito (ex.: 2026-12-18T11:00:00-03:00).
+ * Na AWS a Lambda roda com TZ=America/Sao_Paulo: horários de corte e entregas
+ * ficam em Brasília e o offset evita que o leitor (humano ou modelo) os tome por UTC.
+ */
+export function isoLocal(d: Date): string {
+  const off = -d.getTimezoneOffset();
+  const p = (n: number) => String(Math.trunc(Math.abs(n))).padStart(2, '0');
+  const sinal = off >= 0 ? '+' : '-';
+  return (
+    `${String(d.getFullYear())}-${p(d.getMonth() + 1)}-${p(d.getDate())}` +
+    `T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}` +
+    `${sinal}${p(off / 60)}:${p(off % 60)}`
+  );
+}
+
 export function cotacoesExpressas(req: CotacaoRequest, agora: Date): CotacaoExpressa[] {
   const r = rota(req);
   return EXPRESSAS.filter((t) => r in t.transitoHoras)
     .map((t) => {
       const coleta = proximaColeta(agora, t.corteColeta);
-      const entrega = new Date(coleta.getTime() + (t.transitoHoras[r] as number) * 3_600_000);
       return {
-        transportadora: t.nome,
-        origem: req.origem,
-        destino: req.destino,
-        precoBrl: preco(t.precoBaseBrl, t.porKg, t.porM3, req),
-        janelaColeta: coleta.toISOString(),
-        entregaPrevista: entrega.toISOString(),
+        t,
+        coleta,
+        entrega: new Date(coleta.getTime() + (t.transitoHoras[r] as number) * 3_600_000),
       };
     })
-    .sort((a, b) => a.entregaPrevista.localeCompare(b.entregaPrevista));
+    .sort((a, b) => a.entrega.getTime() - b.entrega.getTime())
+    .map(({ t, coleta, entrega }) => ({
+      transportadora: t.nome,
+      origem: req.origem,
+      destino: req.destino,
+      precoBrl: preco(t.precoBaseBrl, t.porKg, t.porM3, req),
+      janelaColeta: isoLocal(coleta),
+      entregaPrevista: isoLocal(entrega),
+    }));
 }
 
 export function historicoPontualidade(filtro?: {

@@ -4,7 +4,13 @@
 // chave KMS; em testes, dublês rodam sem AWS.
 
 import { Orcamento, TETO_PADRAO_USDC } from './orcamento.js';
-import { type ExigenciaPagamento, registrarDecisao, validarExigencia } from './validacao.js';
+import { registrarDecisao, validarExigencia } from './validacao.js';
+import {
+  type ExigenciaPagamento,
+  lerLiquidacao,
+  lerPagamentoExigido,
+  type RecursoX402,
+} from './x402.js';
 
 export interface BlocoTexto {
   text: string;
@@ -30,6 +36,7 @@ export interface ConverseSaida {
 export interface HttpResposta {
   status: number;
   body: unknown;
+  headers?: Record<string, string>;
 }
 
 export interface AgenteDeps {
@@ -40,10 +47,12 @@ export interface AgenteDeps {
     body?: unknown;
     headers?: Record<string, string>;
   }) => Promise<HttpResposta>;
-  /** Assina a exigência 402 e devolve o header de pagamento (KMS em prod). */
-  assinar: (exigencia: ExigenciaPagamento) => Promise<string>;
+  /** Assina a exigência 402 e devolve o PAYMENT-SIGNATURE (KMS em prod). */
+  assinar: (exigencia: ExigenciaPagamento, recurso?: RecursoX402) => Promise<string>;
   sellerUrl: string;
   sellerPayTo: string;
+  /** Relógio injetável (testes); padrão: agora. */
+  agora?: () => Date;
 }
 
 interface ToolSpec {
@@ -98,7 +107,8 @@ const TOOLS: ToolSpec[] = [
 export interface ResultadoTarefa {
   resposta: string;
   totalGastoUsdc: number;
-  compras: { ferramenta: string; valorUsdc: number }[];
+  /** `transacao`: hash on-chain da liquidação (header PAYMENT-RESPONSE). */
+  compras: { ferramenta: string; valorUsdc: number; transacao?: string }[];
   bloqueios: { ferramenta: string; motivo: string }[];
 }
 
@@ -126,14 +136,49 @@ const PAGAS: Record<string, CompraPaga> = {
   },
 };
 
-const SYSTEM =
-  'Você escolhe a transportadora que atende ao prazo do usuário. ' +
-  'Compre só a informação que muda a decisão: se uma única expressa cumprir ' +
-  'o prazo, encerre; se duas cumprirem e a diferença de preço for aceitável, ' +
-  'consulte a pontualidade. Se o prazo for folgado, a rede econômica basta. ' +
-  'Responda com a escolha, a justificativa e o total gasto.';
+const SYSTEM = `Você escolhe a transportadora que atende ao prazo do usuário.
+
+Compra de dados: compre só a informação que muda a decisão. Se uma única
+expressa cumprir o prazo, encerre; se duas cumprirem e a diferença de preço
+for aceitável, consulte a pontualidade. Se o prazo for folgado, a rede
+econômica basta.
+
+Prazo: os horários das cotações vêm em ISO com offset (-03:00 = Brasília).
+Uma opção CUMPRE o prazo quando a entrega prevista é igual ou ANTERIOR ao
+limite — chegar antes nunca é problema. Resolva "hoje", "amanhã" e dias da
+semana a partir de "Agora" abaixo.
+
+Resposta: Markdown em português, concisa, sem emojis, exatamente neste formato:
+
+## <Transportadora> · rede <econômica|expressa>
+**Entrega prevista:** <dia da semana, dd/mm às HH:MM> · **Frete:** R$ <valor>
+
+### Por que
+- <2 a 3 tópicos curtos>
+
+### Opções avaliadas
+- **<Transportadora>** — <entrega prevista> — R$ <valor> — cumpre | não cumpre (<motivo curto>)
+
+Não mencione o gasto com dados nem USDC (a interface já mostra). Se nenhuma
+opção cumprir, diga isso no título e recomende a mais próxima do prazo.`;
+
+/** "sexta-feira, 18/12/2026 14:05" no fuso de Brasília. */
+const agoraBrasilia = (d: Date) =>
+  new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    weekday: 'long',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d);
 
 const MAX_RODADAS = 8;
+
+const registrarLiquidacao = (recurso: string, transacao: string | undefined) => {
+  console.info(JSON.stringify({ evento: 'x402.liquidacao', recurso, transacao }));
+};
 
 async function executarFerramenta(
   name: string,
@@ -160,8 +205,8 @@ async function executarFerramenta(
   const primeiro = await pedido();
   if (primeiro.status !== 402) return primeiro.body;
 
-  const accepts = (primeiro.body as { accepts?: ExigenciaPagamento[] }).accepts;
-  const exigencia = accepts?.[0];
+  const exigido = lerPagamentoExigido(primeiro);
+  const exigencia = exigido?.accepts[0];
   if (exigencia === undefined) {
     return { erro: 'resposta 402 sem exigência de pagamento' };
   }
@@ -178,15 +223,24 @@ async function executarFerramenta(
     recurso: paga.caminho,
   });
   try {
-    const assinatura = await deps.assinar(exigencia);
-    const pago = await pedido({ 'payment-signature': assinatura });
+    const assinatura = await deps.assinar(exigencia, exigido?.resource);
+    const pago = await pedido({ 'PAYMENT-SIGNATURE': assinatura });
     if (pago.status === 200) {
       orcamento.confirmar(v.reserva);
-      rastreio.compras.push({ ferramenta: name, valorUsdc: v.valorUsdc });
+      const transacao = lerLiquidacao(pago.headers)?.transaction;
+      registrarLiquidacao(paga.caminho, transacao);
+      rastreio.compras.push({
+        ferramenta: name,
+        valorUsdc: v.valorUsdc,
+        ...(transacao === undefined || transacao === '' ? {} : { transacao }),
+      });
       return pago.body;
     }
     orcamento.liberar(v.reserva);
-    return { erro: `pagamento rejeitado pelo seller (HTTP ${String(pago.status)})` };
+    const motivo = lerPagamentoExigido(pago)?.error;
+    return {
+      erro: `pagamento rejeitado pelo seller (HTTP ${String(pago.status)})${motivo === undefined ? '' : `: ${motivo}`}`,
+    };
   } catch (e) {
     orcamento.liberar(v.reserva);
     throw e;
@@ -206,7 +260,14 @@ export async function executarTarefa(
   const orcamento = new Orcamento(tetoUsdc);
   const rastreio = { compras: [], bloqueios: [] } as Pick<ResultadoTarefa, 'compras' | 'bloqueios'>;
   const mensagens: Mensagem[] = [
-    { role: 'user', content: [{ text: `${SYSTEM}\n\nTarefa: ${pedido}` }] },
+    {
+      role: 'user',
+      content: [
+        {
+          text: `${SYSTEM}\n\nAgora: ${agoraBrasilia(deps.agora?.() ?? new Date())} (Brasília)\n\nTarefa: ${pedido}`,
+        },
+      ],
+    },
   ];
 
   for (let rodada = 0; rodada < MAX_RODADAS; rodada++) {

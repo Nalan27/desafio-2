@@ -1,13 +1,21 @@
 import { join } from 'node:path';
 
-import { CfnOutput, RemovalPolicy, Stack, Validations, type StackProps } from 'aws-cdk-lib';
-import { HttpApi, HttpMethod } from 'aws-cdk-lib/aws-apigatewayv2';
+import {
+  CfnOutput,
+  Duration,
+  RemovalPolicy,
+  Stack,
+  Validations,
+  type StackProps,
+} from 'aws-cdk-lib';
+import { CorsHttpMethod, HttpApi, HttpMethod } from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpUserPoolAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import { AccountRecovery, UserPool, UserPoolClient } from 'aws-cdk-lib/aws-cognito';
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { Key, KeySpec, KeyUsage } from 'aws-cdk-lib/aws-kms';
-import { Code, Function, Runtime } from 'aws-cdk-lib/aws-lambda';
+import { Runtime } from 'aws-cdk-lib/aws-lambda';
+import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import type { Construct } from 'constructs';
 
 import { raizDoMonorepo } from '../paths.js';
@@ -60,12 +68,14 @@ export class BuyerStack extends Stack {
     const modelId =
       (this.node.tryGetContext('bedrockModelId') as string | undefined) ??
       'us.anthropic.claude-haiku-4-5-20251001-v1:0';
-    const fn = new Function(this, 'BuyerFn', {
+    const fn = new NodejsFunction(this, 'BuyerFn', {
       runtime: Runtime.NODEJS_22_X,
-      code: Code.fromAsset(join(raiz, 'buyer', 'dist')),
-      handler: 'src/lambda.handler',
+      entry: join(raiz, 'buyer', 'src', 'lambda.ts'),
       memorySize: 512,
+      timeout: Duration.seconds(29),
       environment: {
+        // Horários de corte/entrega e "hoje" do agente em Brasília.
+        TZ: 'America/Sao_Paulo',
         KMS_KEY_ID: carteira.keyId,
         USER_POOL_ID: pool.userPoolId,
         USER_POOL_CLIENT_ID: client.userPoolClientId,
@@ -82,7 +92,8 @@ export class BuyerStack extends Stack {
       new PolicyStatement({
         actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
         resources: [
-          `arn:aws:bedrock:*::foundation-model/${modelId}`,
+          // O inference profile `us.` roteia para o foundation model sem prefixo.
+          `arn:aws:bedrock:*::foundation-model/${modelId.replace(/^(us|eu|apac|global)\./, '')}`,
           `arn:aws:bedrock:*:${Stack.of(this).account}:inference-profile/${modelId}`,
         ],
       }),
@@ -103,10 +114,24 @@ export class BuyerStack extends Stack {
     const authorizer = new HttpUserPoolAuthorizer('CognitoAuth', pool, {
       userPoolClients: [client],
     });
-    const api = new HttpApi(this, 'BuyerApi', { apiName: 'desafio-2-buyer' });
+    // CORS: o API Gateway responde o preflight sem passar pelo authorizer.
+    // Origem do frontend chega por contexto: -c frontendUrl=https://…
+    const frontendUrl = this.node.tryGetContext('frontendUrl') as string | undefined;
+    const api = new HttpApi(this, 'BuyerApi', {
+      apiName: 'desafio-2-buyer',
+      corsPreflight: {
+        allowOrigins: [
+          'http://localhost:5173',
+          ...(frontendUrl === undefined ? [] : [frontendUrl]),
+        ],
+        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST],
+        allowHeaders: ['authorization', 'content-type'],
+      },
+    });
+    // Métodos explícitos (não ANY): OPTIONS não pode cair no authorizer.
     api.addRoutes({
       path: '/{proxy+}',
-      methods: [HttpMethod.ANY],
+      methods: [HttpMethod.GET, HttpMethod.POST],
       integration: new HttpLambdaIntegration('BuyerIntegration', fn),
       authorizer,
     });

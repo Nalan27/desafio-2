@@ -1,16 +1,17 @@
 import { join } from 'node:path';
 
-import { CfnOutput, Stack, Validations, type StackProps } from 'aws-cdk-lib';
+import { CfnOutput, Duration, Stack, Validations, type StackProps } from 'aws-cdk-lib';
 import { HttpApi, HttpMethod } from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
-import { Code, Function, Runtime } from 'aws-cdk-lib/aws-lambda';
+import { Runtime } from 'aws-cdk-lib/aws-lambda';
+import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import type { Construct } from 'constructs';
 
 import { raizDoMonorepo } from '../paths.js';
 
 const raiz = raizDoMonorepo();
 
-// Seller: Lambda (handler src/lambda.handler no seller/dist) + API Gateway
+// Seller: Lambda (handler src/lambda.ts empacotado por esbuild) + API Gateway
 // HTTP API pública — clientes x402 pagam sem login.
 export class SellerStack extends Stack {
   readonly apiUrl: string;
@@ -18,12 +19,14 @@ export class SellerStack extends Stack {
   constructor(scope: Construct, id: string, props?: StackProps) {
     super(scope, id, props);
 
-    const fn = new Function(this, 'SellerFn', {
+    const fn = new NodejsFunction(this, 'SellerFn', {
       runtime: Runtime.NODEJS_22_X,
-      code: Code.fromAsset(join(raiz, 'seller', 'dist')),
-      handler: 'src/lambda.handler',
+      entry: join(raiz, 'seller', 'src', 'lambda.ts'),
       memorySize: 256,
+      timeout: Duration.seconds(20),
       environment: {
+        // Horários de corte/entrega e "hoje" do agente em Brasília.
+        TZ: 'America/Sao_Paulo',
         // Endereço de destino do pagamento e URL do facilitador chegam por
         // contexto do cdk deploy: -c sellerPayTo=0x… -c facilitatorUrl=https://…
         SELLER_PAYTO: (this.node.tryGetContext('sellerPayTo') as string | undefined) ?? '',

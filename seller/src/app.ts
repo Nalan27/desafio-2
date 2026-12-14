@@ -1,7 +1,7 @@
 // Núcleo HTTP do seller: roteamento puro, sem servidor — adaptadores
 // para Lambda (API Gateway v2) e node:http ficam fora. As três rotas
 // pagas anunciam 402 (x402 v2) e entregam o recurso quando o header
-// payment-signature é confirmado pelo verificador injetado.
+// PAYMENT-SIGNATURE é verificado e liquidado pelo facilitador.
 
 import {
   cotacoesEconomicas,
@@ -9,10 +9,18 @@ import {
   historicoPontualidade,
   type CotacaoRequest,
 } from './data.js';
-import { OFERTAS } from './ofertas.js';
-import { verificadorDoAmbiente, type Exigencia, type Verificador } from './pagamento.js';
+import { OFERTAS, type Oferta } from './ofertas.js';
+import {
+  atomicoDeUsdc,
+  correspondeExigencia,
+  facilitadorDoAmbiente,
+  lerPayload,
+  paraBase64,
+  type Exigencia,
+  type Facilitador,
+} from './pagamento.js';
 
-// USDC na Base Sepolia (eip155:84532).
+// USDC na Base Sepolia (eip155:84532); domínio EIP-712 do contrato: USDC / 2.
 export const REDE = 'eip155:84532';
 export const ATIVO_USDC = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
 
@@ -31,27 +39,41 @@ export interface Response {
 }
 
 export interface Deps {
-  verificar?: Verificador;
+  facilitador?: Facilitador | null;
   agora?: () => Date;
 }
 
-const json = (status: number, body: unknown): Response => ({
+const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response => ({
   status,
-  headers: { 'content-type': 'application/json' },
+  headers: { 'content-type': 'application/json', ...headers },
   body,
 });
 
-const exigenciaDe = (precoUsdc: string, caminho: string): Exigencia => ({
+export const exigenciaDe = (precoUsdc: string): Exigencia => ({
   scheme: 'exact',
   network: REDE,
+  amount: atomicoDeUsdc(precoUsdc),
   asset: ATIVO_USDC,
-  maxAmountRequired: precoUsdc,
   payTo: process.env['SELLER_PAYTO'] ?? '',
-  resource: caminho,
+  maxTimeoutSeconds: 60,
+  extra: { name: 'USDC', version: '2' },
 });
 
-const resposta402 = (precoUsdc: string, caminho: string): Response =>
-  json(402, { x402Version: 2, accepts: [exigenciaDe(precoUsdc, caminho)] });
+/** 402 x402 v2: PaymentRequired no header canônico e, por conveniência, no body. */
+function resposta402(req: Request, oferta: Oferta, erro: string): Response {
+  const host = req.headers?.['host'];
+  const exigido = {
+    x402Version: 2,
+    error: erro,
+    resource: {
+      url: host === undefined ? oferta.caminho : `https://${host}${oferta.caminho}`,
+      description: oferta.descricao,
+      mimeType: 'application/json',
+    },
+    accepts: [exigenciaDe(oferta.precoUsdc)],
+  };
+  return json(402, exigido, { 'PAYMENT-REQUIRED': paraBase64(exigido) });
+}
 
 function cotacaoValida(body: unknown): body is CotacaoRequest {
   if (typeof body !== 'object' || body === null) return false;
@@ -66,6 +88,26 @@ function cotacaoValida(body: unknown): body is CotacaoRequest {
   );
 }
 
+function recurso(oferta: Oferta, req: Request, agora: Date): unknown {
+  if (oferta.caminho === '/historico/pontualidade') {
+    return {
+      pontualidade: historicoPontualidade({
+        ...(req.query?.['transportadora'] === undefined
+          ? {}
+          : { transportadora: req.query['transportadora'] }),
+        ...(req.query?.['rota'] === undefined ? {} : { rota: req.query['rota'] }),
+      }),
+    };
+  }
+  const pedido = req.body as CotacaoRequest;
+  return {
+    cotacoes:
+      oferta.caminho === '/rede-economica/cotacoes'
+        ? cotacoesEconomicas(pedido)
+        : cotacoesExpressas(pedido, agora),
+  };
+}
+
 export async function handleRequest(req: Request, deps: Deps = {}): Promise<Response> {
   if (req.method === 'GET' && req.path === '/ofertas') {
     return json(200, { ofertas: OFERTAS });
@@ -77,32 +119,44 @@ export async function handleRequest(req: Request, deps: Deps = {}): Promise<Resp
     return json(405, { erro: `use ${oferta.metodo} ${oferta.caminho}` });
   }
 
-  const exigencia = exigenciaDe(oferta.precoUsdc, oferta.caminho);
-  const assinatura = req.headers?.['payment-signature'];
-  if (assinatura === undefined) return resposta402(oferta.precoUsdc, oferta.caminho);
-
-  const verificar = deps.verificar ?? verificadorDoAmbiente();
-  if (verificar === null || !(await verificar(assinatura, exigencia))) {
-    return resposta402(oferta.precoUsdc, oferta.caminho);
+  const header = req.headers?.['payment-signature'];
+  if (header === undefined) {
+    return resposta402(req, oferta, 'PAYMENT-SIGNATURE header is required');
+  }
+  const payload = lerPayload(header);
+  if (payload === null) return resposta402(req, oferta, 'PAYMENT-SIGNATURE inválido');
+  const exigencia = exigenciaDe(oferta.precoUsdc);
+  if (!correspondeExigencia(payload.accepted, exigencia)) {
+    return resposta402(req, oferta, 'accepted não corresponde à exigência anunciada');
   }
 
-  // Pagamento válido: entrega o recurso.
-  if (oferta.caminho === '/historico/pontualidade') {
-    return json(200, {
-      pontualidade: historicoPontualidade({
-        ...(req.query?.['transportadora'] === undefined
-          ? {}
-          : { transportadora: req.query['transportadora'] }),
-        ...(req.query?.['rota'] === undefined ? {} : { rota: req.query['rota'] }),
-      }),
-    });
-  }
-  if (!cotacaoValida(req.body)) {
+  // Pedido inválido não é cobrado: valida antes de liquidar.
+  if (oferta.caminho !== '/historico/pontualidade' && !cotacaoValida(req.body)) {
     return json(400, { erro: 'body precisa de origem, destino, pesoKg e volumeM3' });
   }
-  const dados =
-    oferta.caminho === '/rede-economica/cotacoes'
-      ? cotacoesEconomicas(req.body)
-      : cotacoesExpressas(req.body, deps.agora?.() ?? new Date());
-  return json(200, { cotacoes: dados });
+
+  const facilitador = deps.facilitador === undefined ? facilitadorDoAmbiente() : deps.facilitador;
+  if (facilitador === null) return resposta402(req, oferta, 'facilitador não configurado');
+
+  // Fluxo `authorization` da spec: verify → recurso → settle → resposta.
+  const verificacao = await facilitador.verificar(payload, exigencia);
+  if (!verificacao.isValid) {
+    return resposta402(req, oferta, verificacao.invalidReason ?? 'pagamento inválido');
+  }
+  const dados = recurso(oferta, req, deps.agora?.() ?? new Date());
+
+  const liquidacao = await facilitador.liquidar(payload, exigencia);
+  console.info(
+    JSON.stringify({
+      evento: 'x402.liquidacao',
+      recurso: oferta.caminho,
+      sucesso: liquidacao.success,
+      transacao: liquidacao.transaction,
+      ...(liquidacao.errorReason === undefined ? {} : { motivo: liquidacao.errorReason }),
+    }),
+  );
+  if (!liquidacao.success) {
+    return resposta402(req, oferta, liquidacao.errorReason ?? 'falha na liquidação');
+  }
+  return json(200, dados, { 'PAYMENT-RESPONSE': paraBase64({ ...liquidacao, network: REDE }) });
 }

@@ -57,3 +57,33 @@ Requisitos: Node 24 (`.nvmrc`), `uv` para pre-commit/semgrep.
 
 Copie os `.env.example` de cada package e preencha com seus valores locais.
 Os exemplos usam valores fictícios — nunca committe `.env` real (gitleaks bloqueia).
+
+## Deploy e operação (aprendido no deploy de 13–14/12)
+
+Runbook completo em `docs/deploy.md`. Resumo:
+
+```bash
+export AWS_PROFILE=desafio-1           # SSO: aws sso login --profile desafio-1
+npm run build -w infra && cd infra
+npx cdk deploy SellerStack BuyerStack --concurrency 2 \
+  -c sellerPayTo=0x0c10E3F7a57d2f076F3C2c6Ed180f4De05e2576e \
+  -c facilitatorUrl=https://x402.org/facilitator \
+  -c sellerUrl=https://51jsjsn969.execute-api.us-east-1.amazonaws.com \
+  -c frontendUrl=https://main.d1ijs6aea88y0s.amplifyapp.com
+cd .. && scripts/deploy-frontend.sh d1ijs6aea88y0s   # frontend no Amplify
+```
+
+- Omitir um `-c` no deploy zera a variável correspondente na Lambda — passe sempre todos.
+- Verificação real de pagamento: `scripts/primeira-compra.mjs` (gasta 0,01 USDC de teste).
+- Logs: `MSYS_NO_PATHCONV=1 aws logs tail /aws/lambda/<função> --since 10m`.
+- Orçamento da conta: **US$ 10/mês**. Frontend no Amplify plano Basic ($0); a SCP da
+  organização bloqueia CloudFront OAC.
+
+### Armadilhas no Windows (Git Bash)
+
+- `MSYS_NO_PATHCONV=1` para argumentos que começam com `/` (ex.: log groups), mas ele
+  quebra caminhos de arquivo locais (`--data-binary @/tmp/...`) — use `cygpath`.
+- O AWS CLI devolve `\r\n`: filtre com `tr -d '\r'` antes de usar a saída em variáveis.
+- `Compress-Archive` grava `\` nos zips (o Amplify não acha os assets) — gere zip com Python.
+- Heredocs muito longos no shell da ferramenta podem ser truncados; para arquivos grandes,
+  use a ferramenta de escrita de arquivos.

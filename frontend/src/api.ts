@@ -6,7 +6,7 @@ import { config } from './config';
 export interface ResultadoTarefa {
   resposta: string;
   totalGastoUsdc: number;
-  compras: { ferramenta: string; valorUsdc: number }[];
+  compras: { ferramenta: string; valorUsdc: number; transacao?: string }[];
   bloqueios: { ferramenta: string; motivo: string }[];
 }
 

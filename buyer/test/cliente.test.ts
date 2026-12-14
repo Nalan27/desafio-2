@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { comprar, type HttpCliente } from '../src/cliente.js';
 import { Orcamento } from '../src/orcamento.js';
-import type { ExigenciaPagamento } from '../src/validacao.js';
+import type { ExigenciaPagamento } from '../src/x402.js';
 
 const SELLER = '0x1234567890abcdef1234567890abcdef12345678';
 const URL = 'http://seller.local/rede-economica/cotacoes';
@@ -11,7 +11,9 @@ const exigencia: ExigenciaPagamento = {
   scheme: 'exact',
   network: 'eip155:84532',
   asset: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
-  maxAmountRequired: '0.01',
+  amount: '10000',
+  maxTimeoutSeconds: 60,
+  extra: { name: 'USDC', version: '2' },
   payTo: SELLER,
 };
 
@@ -19,7 +21,7 @@ const sellerFake =
   (opts: { rejeitar?: boolean; gratis?: boolean } = {}): HttpCliente =>
   (req) => {
     if (opts.gratis === true) return Promise.resolve({ status: 200, body: { dados: 'x' } });
-    if (req.headers?.['payment-signature'] !== undefined) {
+    if (req.headers?.['PAYMENT-SIGNATURE'] !== undefined) {
       return opts.rejeitar === true
         ? Promise.resolve({ status: 402, body: {} })
         : Promise.resolve({ status: 200, body: { cotacoes: ['RotaLenta R$ 30'] } });
@@ -27,8 +29,7 @@ const sellerFake =
     return Promise.resolve({ status: 402, body: { x402Version: 2, accepts: [exigencia] } });
   };
 
-const assinar = (e: ExigenciaPagamento): Promise<string> =>
-  Promise.resolve(`sig:${e.maxAmountRequired}`);
+const assinar = (e: ExigenciaPagamento): Promise<string> => Promise.resolve(`sig:${e.amount}`);
 
 const deps = (http: HttpCliente) => ({ http, assinar, sellerPayTo: SELLER });
 const req = { method: 'POST', url: URL, body: { origem: 'POA' } };
