@@ -3,3 +3,4 @@ export * from './orcamento.js';
 export * from './validacao.js';
 export * from './agente.js';
 export * from './cliente.js';
+export * from './carteira.js';

@@ -27,9 +27,17 @@ describe('app CDK', () => {
     }
   });
 
-  it('cdk-nag não reporta erros nas stacks vazias', { timeout: 30000 }, () => {
+  it('buyer tem chave KMS ECC_SECG_P256K1 SIGN_VERIFY', { timeout: 30000 }, () => {
     const stacks = montar();
-    for (const stack of Object.values(stacks)) {
+    Template.fromStack(stacks.buyer).hasResourceProperties('AWS::KMS::Key', {
+      KeySpec: 'ECC_SECG_P256K1',
+      KeyUsage: 'SIGN_VERIFY',
+    });
+  });
+
+  it('cdk-nag não reporta erros nas stacks', { timeout: 30000 }, () => {
+    const stacks = montar();
+    for (const stack of [stacks.seller, stacks.frontend]) {
       const erros = Template.fromStack(stack);
       expect(erros.toJSON().Resources ?? {}).toEqual({});
     }
