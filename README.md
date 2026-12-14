@@ -42,16 +42,11 @@ conferida contra o contrato USDC on-chain.
 
 ### Onde parei / próximos passos
 
-Todo o trabalho de 13–14/12 está no **PR #57** (`feat/21-deploy-x402-real`), com todos os checks verdes e aguardando merge.
-O que já está deployado na AWS corresponde a esse código.
+Deploy na AWS validado de ponta a ponta (PRs #57 e #60). Evidências de acesso, ofertas 402,
+carteira/orçamento e dos três cenários com hashes on-chain em **[`docs/evidencias.md`](docs/evidencias.md)**.
 
-1. **Validar o visual novo da resposta** (Markdown renderizado + horários em Brasília) com o
-   pedido "Entregar até sexta às 12h, 10 kg, POA→CWB" — último deploy ainda não testado pela tela.
-2. **Fazer o merge do PR #57.**
-3. **Evidências (#22, #23):** 401 sem token; cenários compra útil, teto insuficiente (`0.01`)
-   e dados gratuitos suficientes (teto `0`). Registrar pedido, teto, resultado e hashes.
-4. **#24 viabilidade (Base Mainnet), #25 KPI (baseline vs agente), #26 README final.**
-5. **#27 apresentação** (6 min) + vídeo plano B. Opcional: #28 MetaMask.
+1. **#24 viabilidade (Base Mainnet), #25 KPI (baseline vs agente), #26 README final.**
+2. Opcional: #28 MetaMask.
 
 Prazo de entrega: **15/12/2026 23:59**.
 
@@ -102,9 +97,9 @@ Requisitos: Node 24 (`.nvmrc`), `uv` para pre-commit/semgrep.
 | #18 API do buyer protegida por token          | ✅ merged #54          |
 | #19 Frontend React + Cognito                  | ✅ merged #52          |
 | #20 Stacks completas (Lambda/API/KMS/Amplify) | ✅ merged #55          |
-| #21 Deploy manual AWS + testes end-to-end     | 🟡 no ar; PR pendente  |
-| #22–26 Evidências, viabilidade, KPI, README   | ⬜ depende do deploy   |
-| #27 Apresentação (6 min) + vídeo backup       | ⬜                     |
+| #21 Deploy manual AWS + testes end-to-end     | ✅ merged #57, #60     |
+| #22–23 Evidências (acesso e cenários)         | ✅ docs/evidencias.md  |
+| #24–26 Viabilidade, KPI, README final         | ⬜                     |
 | #28 (opcional) MetaMask humano                | ⬜                     |
 | Dependabot: aws-cdk-lib/minimatch             | ✅ merged #45          |
 
