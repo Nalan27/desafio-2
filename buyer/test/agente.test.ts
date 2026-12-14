@@ -205,3 +205,74 @@ describe('executarTarefa', () => {
     expect(r.resposta).toBe('limite de rodadas atingido');
   });
 });
+
+describe('cobertura publicada em /ofertas', () => {
+  const OFERTAS = {
+    ofertas: Object.keys(PRECOS).map((caminho) => ({
+      caminho,
+      cobertura: { rotas: ['POA-CWB', 'POA-GRU'] },
+    })),
+  };
+  const comCobertura = () => {
+    const urls: string[] = [];
+    const base = httpFake();
+    const http: AgenteDeps['http'] = (req) => {
+      urls.push(req.url.replace(BASE, ''));
+      return req.url.endsWith('/ofertas')
+        ? Promise.resolve({ status: 200, body: OFERTAS })
+        : base(req);
+    };
+    return { http, urls };
+  };
+
+  it('rota fora da cobertura: bloqueia sem consultar a rota paga nem assinar', async () => {
+    const { http, urls } = comCobertura();
+    const assinados: string[] = [];
+    const { converse } = converseScript(
+      [
+        { name: 'consultar_economica', input: { ...input, destino: 'REC' } },
+        { name: 'consultar_pontualidade', input: { rota: 'POA-REC' } },
+      ],
+      'POA-REC não é atendida.',
+    );
+    const r = await executarTarefa('POA→REC', {
+      ...deps(http, converse),
+      assinar: (e) => {
+        assinados.push(e.amount);
+        return Promise.resolve('x');
+      },
+    });
+    expect(r.totalGastoUsdc).toBe(0);
+    expect(r.compras).toEqual([]);
+    expect(r.bloqueios.map((b) => b.motivo)).toEqual([
+      'rota POA-REC fora da cobertura do seller (POA-CWB, POA-GRU)',
+      'rota POA-REC fora da cobertura do seller (POA-CWB, POA-GRU)',
+    ]);
+    expect(assinados).toEqual([]);
+    expect(urls).toEqual(['/ofertas']);
+  });
+
+  it('rota coberta segue para a compra; /ofertas é lido uma vez por tarefa', async () => {
+    const { http, urls } = comCobertura();
+    const { converse } = converseScript(
+      [
+        { name: 'listar_ofertas', input: {} },
+        { name: 'consultar_expressa', input },
+      ],
+      'ok',
+    );
+    const r = await executarTarefa('POA→CWB', deps(http, converse));
+    expect(r.compras).toEqual([{ ferramenta: 'consultar_expressa', valorUsdc: 0.03 }]);
+    expect(urls.filter((u) => u === '/ofertas')).toHaveLength(1);
+  });
+
+  it('pontualidade sem rota não é bloqueada pela cobertura', async () => {
+    const { http } = comCobertura();
+    const { converse } = converseScript(
+      [{ name: 'consultar_pontualidade', input: { transportadora: 'Veloz' } }],
+      'ok',
+    );
+    const r = await executarTarefa('qual a pontualidade da Veloz?', deps(http, converse));
+    expect(r.compras).toEqual([{ ferramenta: 'consultar_pontualidade', valorUsdc: 0.02 }]);
+  });
+});

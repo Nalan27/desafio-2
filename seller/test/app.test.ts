@@ -222,6 +222,21 @@ describe('rotas pagas — verify → recurso → settle', () => {
     expect(f.liquidar).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['POST', '/rede-economica/cotacoes', { body: { ...REQ, destino: 'REC' } }, 'POA-REC'],
+    ['POST', '/rede-expressa/cotacoes', { body: { ...REQ, destino: 'REC' } }, 'POA-REC'],
+    ['GET', '/historico/pontualidade', { query: { rota: 'POA-REC' } }, 'POA-REC'],
+  ])('%s %s fora da cobertura: 422 antes do 402, sem cobrar', async (method, path, extra, rota) => {
+    const f = facilitador();
+    for (const headers of [{}, pago(path)]) {
+      const res = await handleRequest({ method, path, headers, ...extra }, { facilitador: f });
+      expect(res.status).toBe(422);
+      expect(res.body).toMatchObject({ erro: `rota ${rota} fora da cobertura` });
+    }
+    expect(f.verificar).not.toHaveBeenCalled();
+    expect(f.liquidar).not.toHaveBeenCalled();
+  });
+
   it('sem facilitador configurado, nenhum pagamento é aceito', async () => {
     const path = '/rede-economica/cotacoes';
     const res = await handleRequest({ method: 'POST', path, headers: pago(path), body: REQ });
