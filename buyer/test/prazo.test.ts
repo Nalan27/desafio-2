@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { anotarPrazo, fimDoDiaBrasilia } from '../src/prazo.js';
+import { anotarPrazo, fimDoDiaBrasilia, textoBrasilia } from '../src/prazo.js';
 
 // segunda 14/12/2026 18:55 em Brasília
 const AGORA = new Date('2026-12-14T21:55:00Z');
@@ -11,6 +11,16 @@ describe('fimDoDiaBrasilia', () => {
     expect(fimDoDiaBrasilia(new Date('2026-12-15T02:30:00Z'), 3).toISOString()).toBe(
       '2026-12-18T02:59:00.000Z',
     );
+  });
+});
+
+describe('textoBrasilia', () => {
+  it.each([
+    ['2026-12-16T11:00:00-03:00', 'quarta-feira, 16/12 às 11:00'],
+    ['2026-12-17T02:30:00Z', 'quarta-feira, 16/12 às 23:30'],
+    ['2026-12-15T03:05:00Z', 'terça-feira, 15/12 às 00:05'],
+  ])('%s → %s', (iso, texto) => {
+    expect(textoBrasilia(new Date(iso))).toBe(texto);
   });
 });
 
@@ -30,6 +40,8 @@ describe('anotarPrazo', () => {
       cotacoes: { transportadora: string; cumpreLimite: boolean; folgaHoras: number }[];
     };
     expect(r.limite).toBe('2026-12-16T08:00:00-03:00');
+    expect(r).toMatchObject({ limiteTexto: 'quarta-feira, 16/12 às 08:00' });
+    expect(r.cotacoes[1]).toMatchObject({ entregaTexto: 'quarta-feira, 16/12 às 11:00' });
     expect(r.cotacoes.map((c) => [c.transportadora, c.cumpreLimite, c.folgaHoras])).toEqual([
       ['JetCarga', true, 6],
       ['Veloz', false, -3],
@@ -78,6 +90,15 @@ describe('anotarPrazo', () => {
     ['body sem cotações', { pontualidade: [] }, '2026-12-16T08:00:00-03:00'],
   ])('%s: devolve o body intacto', (_, body, limite) => {
     expect(anotarPrazo(body, limite, AGORA)).toBe(body);
+  });
+
+  it('entradas que não são objeto passam intactas', () => {
+    const r = anotarPrazo({ cotacoes: ['texto', null, 7] }, '2026-12-16T08:00:00-03:00', AGORA) as {
+      cotacoes: unknown[];
+      maisBarataQueCumpre: unknown;
+    };
+    expect(r.cotacoes).toEqual(['texto', null, 7]);
+    expect(r.maisBarataQueCumpre).toBeNull();
   });
 
   it('cotação sem data reconhecível passa sem anotação', () => {

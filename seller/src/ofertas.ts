@@ -2,7 +2,7 @@
 // cobertura e frequência de atualização. Servida em GET /ofertas sem
 // login — clientes x402 consultam antes de pagar.
 
-import { ROTAS } from './data.js';
+import { ROTAS, prazoMinimoEconomico } from './data.js';
 
 export interface Oferta {
   metodo: 'GET' | 'POST';
@@ -11,6 +11,8 @@ export interface Oferta {
   descricao: string;
   cobertura: { rotas: readonly string[] };
   atualizacao: string;
+  /** Só na econômica: menor prazo em dias por rota, para o cliente não comprar o que não cumpre. */
+  prazoMinimoDias?: Record<string, number>;
 }
 
 export const OFERTAS: readonly Oferta[] = [
@@ -21,6 +23,7 @@ export const OFERTAS: readonly Oferta[] = [
     descricao: 'Cotações por rota, peso e volume, com preços e prazos em dias.',
     cobertura: { rotas: ROTAS },
     atualizacao: 'diária',
+    prazoMinimoDias: prazoMinimoEconomico(),
   },
   {
     metodo: 'POST',

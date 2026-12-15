@@ -209,6 +209,12 @@ const proximaColeta = (agora: Date, corte: string): Date => {
   return coleta;
 };
 
+/** Menor prazo (dias) da rede econômica por rota — publicado em /ofertas. */
+export const prazoMinimoEconomico = (): Record<string, number> =>
+  Object.fromEntries(
+    ROTAS.map((r) => [r, Math.min(...ECONOMICAS.map((t) => t.prazoDias[r] ?? Infinity))]),
+  );
+
 export function cotacoesEconomicas(req: CotacaoRequest): CotacaoEconomica[] {
   const r = rota(req);
   return ECONOMICAS.filter((t) => r in t.prazoDias)

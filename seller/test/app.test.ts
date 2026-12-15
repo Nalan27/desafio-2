@@ -60,6 +60,11 @@ describe('GET /ofertas (gratuita)', () => {
     const { ofertas } = res.body as { ofertas: typeof OFERTAS };
     expect(ofertas).toHaveLength(3);
     expect(Object.fromEntries(ofertas.map((o) => [o.caminho, o.precoUsdc]))).toEqual(PRECO);
+    expect(ofertas.map((o) => o.prazoMinimoDias)).toEqual([
+      { 'POA-CWB': 3, 'POA-GRU': 5, 'CWB-GRU': 2 },
+      undefined,
+      undefined,
+    ]);
     for (const o of ofertas) {
       expect(o.cobertura.rotas.length).toBeGreaterThan(0);
       expect(o.atualizacao.length).toBeGreaterThan(0);
