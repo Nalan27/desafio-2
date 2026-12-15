@@ -33,6 +33,7 @@
           { "context": "semgrep" },
           { "context": "secrets" },
           { "context": "workflows" },
+          { "context": "infra" },
           { "context": "dependency-review" },
           { "context": "pr-title" }
         ]
