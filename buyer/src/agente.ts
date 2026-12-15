@@ -3,6 +3,7 @@
 // injetadas — em produção, `converse` chama o Bedrock e `assinar` usa a
 // chave KMS; em testes, dublês rodam sem AWS.
 
+import { descreverRecusa, enviarPago, motivoRecusa } from './cliente.js';
 import { Orcamento, TETO_PADRAO_USDC } from './orcamento.js';
 import { anotarPrazo } from './prazo.js';
 import { registrarDecisao, validarExigencia } from './validacao.js';
@@ -206,6 +207,19 @@ const rotaDoInput = (input: Record<string, unknown>): string | undefined => {
   return typeof rota === 'string' ? rota : undefined;
 };
 
+/** O modelo às vezes manda números como texto ("10", "0,2"): normaliza antes do seller. */
+const NUMERICOS = ['pesoKg', 'volumeM3'] as const;
+function normalizarCotacao(cotacao: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...cotacao };
+  for (const k of NUMERICOS) {
+    const v = out[k];
+    if (typeof v !== 'string') continue;
+    const n = Number(v.trim().replace(',', '.'));
+    if (v.trim() !== '' && Number.isFinite(n)) out[k] = n;
+  }
+  return out;
+}
+
 /** Rotas cobertas pela oferta em /ofertas; null se o seller não as publicar. */
 function coberturaDe(ofertas: unknown, caminho: string): readonly string[] | null {
   const lista = (ofertas as { ofertas?: unknown } | null)?.ofertas;
@@ -240,7 +254,8 @@ async function executarFerramenta(
     return { erro: `compra bloqueada antes da assinatura: ${motivo}` };
   }
 
-  const { limite, ...cotacao } = input;
+  const { limite, ...resto } = input;
+  const cotacao = normalizarCotacao(resto);
   const pedido = async (headers?: Record<string, string>) =>
     deps.http({
       method: paga.method,
@@ -250,7 +265,25 @@ async function executarFerramenta(
     });
 
   const primeiro = await pedido();
-  if (primeiro.status !== 402) return primeiro.body;
+  if (primeiro.status === 200) return primeiro.body;
+  if (primeiro.status !== 402) {
+    // Pedido recusado antes de qualquer cobrança: o modelo corrige os argumentos.
+    const motivo = motivoRecusa(primeiro);
+    console.warn(
+      JSON.stringify({
+        evento: 'x402.recusa',
+        recurso: paga.caminho,
+        status: primeiro.status,
+        motivo,
+      }),
+    );
+    return {
+      erro: `pedido recusado pelo seller, nada foi pago (${descreverRecusa(primeiro.status, motivo)}); corrija os argumentos e tente de novo`,
+      ...(typeof primeiro.body === 'object' && primeiro.body !== null
+        ? { resposta: primeiro.body }
+        : {}),
+    };
+  }
 
   const exigido = lerPagamentoExigido(primeiro);
   const exigencia = exigido?.accepts[0];
@@ -270,8 +303,11 @@ async function executarFerramenta(
     recurso: paga.caminho,
   });
   try {
-    const assinatura = await deps.assinar(exigencia, exigido?.resource);
-    const pago = await pedido({ 'PAYMENT-SIGNATURE': assinatura });
+    const pago = await enviarPago(
+      pedido,
+      () => deps.assinar(exigencia, exigido?.resource),
+      paga.caminho,
+    );
     if (pago.status === 200) {
       orcamento.confirmar(v.reserva);
       const transacao = lerLiquidacao(pago.headers)?.transaction;
@@ -284,9 +320,8 @@ async function executarFerramenta(
       return anotarPrazo(pago.body, limite, deps.agora?.() ?? new Date());
     }
     orcamento.liberar(v.reserva);
-    const motivo = lerPagamentoExigido(pago)?.error;
     return {
-      erro: `pagamento rejeitado pelo seller (HTTP ${String(pago.status)})${motivo === undefined ? '' : `: ${motivo}`}`,
+      erro: `pagamento rejeitado pelo seller (${descreverRecusa(pago.status, pago.motivo)})`,
     };
   } catch (e) {
     orcamento.liberar(v.reserva);

@@ -73,7 +73,12 @@ describe('rotas pagas — anúncio 402 (x402 v2)', () => {
     ['POST', '/rede-expressa/cotacoes', '30000'],
     ['GET', '/historico/pontualidade', '20000'],
   ])('%s %s responde 402 com PaymentRequired', async (method, path, amount) => {
-    const res = await handleRequest({ method, path, headers: { host: 'seller.example' } });
+    const res = await handleRequest({
+      method,
+      path,
+      headers: { host: 'seller.example' },
+      ...(method === 'POST' ? { body: REQ } : {}),
+    });
     expect(res.status).toBe(402);
     const body = res.body as {
       x402Version: number;
@@ -211,14 +216,25 @@ describe('rotas pagas — verify → recurso → settle', () => {
     expect(erro(res.body)).toBe('PAYMENT-SIGNATURE inválido');
   });
 
-  it('body inválido: 400 sem verificar nem cobrar', async () => {
+  it.each([
+    ['ausente', undefined],
+    ['peso negativo', { ...REQ, pesoKg: -1 }],
+    ['peso em texto', { ...REQ, pesoKg: '10' }],
+    ['sem volume', { origem: 'POA', destino: 'CWB', pesoKg: 10 }],
+  ])('body inválido (%s): 400 antes do 402, sem verificar nem cobrar', async (_, body) => {
     const f = facilitador();
-    const path = '/rede-economica/cotacoes';
-    const res = await handleRequest(
-      { method: 'POST', path, headers: pago(path), body: { pesoKg: -1 } },
-      { facilitador: f },
-    );
-    expect(res.status).toBe(400);
+    for (const path of ['/rede-economica/cotacoes', '/rede-expressa/cotacoes']) {
+      for (const headers of [{}, pago(path)]) {
+        const res = await handleRequest(
+          { method: 'POST', path, headers, body },
+          { facilitador: f },
+        );
+        expect(res.status).toBe(400);
+        expect(res.headers).not.toHaveProperty('PAYMENT-REQUIRED');
+        expect(res.body).toHaveProperty('erro');
+      }
+    }
+    expect(f.verificar).not.toHaveBeenCalled();
     expect(f.liquidar).not.toHaveBeenCalled();
   });
 

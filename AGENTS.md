@@ -87,3 +87,25 @@ cd .. && scripts/deploy-frontend.sh d1ijs6aea88y0s   # frontend no Amplify
 - `Compress-Archive` grava `\` nos zips (o Amplify não acha os assets) — gere zip com Python.
 - Heredocs muito longos no shell da ferramenta podem ser truncados; para arquivos grandes,
   use a ferramenta de escrita de arquivos.
+
+## Pendências (diagnóstico de 14/12, ~22:30 BRT)
+
+Sintoma no frontend: "pagamento rejeitado pelos servidores das transportadoras". **Não é saldo**
+(carteira do buyer com ~18 USDC; `scripts/primeira-compra.mjs` passou 5 de 6 vezes).
+
+1. **Seller cobra 402 por body inválido** e só valida depois da assinatura (`seller/src/app.ts`,
+   `cotacaoValida` após `correspondeExigencia`) → paga-se a ida e volta e o buyer recebe `400`
+   (seller respondeu em ~2 ms, sem `x402.liquidacao`). Provável causa: o modelo manda
+   `pesoKg`/`volumeM3` como string ou faltando. Confirmado: `curl` com `pesoKg:"10"` → 402.
+   - Corrigir: validar o body **antes** do 402 (inválido → 400, buyer nem assina).
+   - Buyer (`buyer/src/cliente.ts`): logar status + `error` da recusa e devolver ao agente
+     para ele corrigir os argumentos; opcional: coagir números em string.
+2. **Facilitador x402.org intermitente:** `/settle` devolve `invalid_exact_evm_transaction_failed`
+   às vezes; repetir logo depois funciona. Avaliar 1 nova tentativa com novo nonce (sem cobrança dupla,
+   pois a liquidação falhou).
+
+Status (15/12): 1 e 2 corrigidos na branch `fix/validar-body-antes-do-402` — seller responde
+400 antes do 402 para body inválido; buyer coage `pesoKg`/`volumeM3` em texto, loga `x402.recusa`
+(status + motivo), devolve o motivo ao agente e repete 1 vez (nova assinatura/nonce) só quando o
+motivo contém `transaction_failed`. **Falta:** merge do PR e deploy manual de SellerStack e
+BuyerStack com todos os `-c`; depois validar com `scripts/primeira-compra.mjs` e pelo frontend.
