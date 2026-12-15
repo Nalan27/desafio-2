@@ -88,24 +88,19 @@ cd .. && scripts/deploy-frontend.sh d1ijs6aea88y0s   # frontend no Amplify
 - Heredocs muito longos no shell da ferramenta podem ser truncados; para arquivos grandes,
   use a ferramenta de escrita de arquivos.
 
-## Pendências (diagnóstico de 14/12, ~22:30 BRT)
+## Diagnóstico de 14/12 (resolvido em 15/12, PR #67 + este PR)
 
-Sintoma no frontend: "pagamento rejeitado pelos servidores das transportadoras". **Não é saldo**
-(carteira do buyer com ~18 USDC; `scripts/primeira-compra.mjs` passou 5 de 6 vezes).
+Sintoma no frontend: "pagamento rejeitado pelos servidores das transportadoras". Não era saldo.
 
-1. **Seller cobra 402 por body inválido** e só valida depois da assinatura (`seller/src/app.ts`,
-   `cotacaoValida` após `correspondeExigencia`) → paga-se a ida e volta e o buyer recebe `400`
-   (seller respondeu em ~2 ms, sem `x402.liquidacao`). Provável causa: o modelo manda
-   `pesoKg`/`volumeM3` como string ou faltando. Confirmado: `curl` com `pesoKg:"10"` → 402.
-   - Corrigir: validar o body **antes** do 402 (inválido → 400, buyer nem assina).
-   - Buyer (`buyer/src/cliente.ts`): logar status + `error` da recusa e devolver ao agente
-     para ele corrigir os argumentos; opcional: coagir números em string.
-2. **Facilitador x402.org intermitente:** `/settle` devolve `invalid_exact_evm_transaction_failed`
-   às vezes; repetir logo depois funciona. Avaliar 1 nova tentativa com novo nonce (sem cobrança dupla,
-   pois a liquidação falhou).
+1. **Seller cobrava 402 por body inválido** e o buyer assinava à toa. Agora o seller responde 400
+   antes do 402; o buyer coage `pesoKg`/`volumeM3` em texto e devolve o motivo ao agente.
+2. **Facilitador x402.org intermitente** (`invalid_exact_evm_transaction_failed` no `/settle`):
+   o buyer repete 1 vez com nova assinatura. Visto em produção em 15/12: falha → `repetir: true`
+   → liquidação ok 0,7 s depois, uma única cobrança.
+3. **Pontualidade comprada duas vezes:** o buyer não mandava `?rota=` (o seller devolvia tudo) e o
+   modelo comprava por transportadora. Agora a consulta vai pela rota e o mesmo dado não é pago
+   duas vezes na mesma tarefa (`x402.reuso` no log). A resposta final é cortada a partir do
+   primeiro `## ` (o modelo às vezes escreve um preâmbulo).
 
-Status (15/12): 1 e 2 corrigidos na branch `fix/validar-body-antes-do-402` — seller responde
-400 antes do 402 para body inválido; buyer coage `pesoKg`/`volumeM3` em texto, loga `x402.recusa`
-(status + motivo), devolve o motivo ao agente e repete 1 vez (nova assinatura/nonce) só quando o
-motivo contém `transaction_failed`. **Falta:** merge do PR e deploy manual de SellerStack e
-BuyerStack com todos os `-c`; depois validar com `scripts/primeira-compra.mjs` e pelo frontend.
+Logs úteis: `x402.decisao`, `x402.liquidacao`, `x402.recusa` (status, motivo, tentativa, repetir),
+`x402.reuso`.

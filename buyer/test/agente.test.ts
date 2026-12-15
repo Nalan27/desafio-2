@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  aPartirDoTitulo,
   executarTarefa,
   type AgenteDeps,
   type ConverseSaida,
@@ -40,7 +41,7 @@ const httpFake =
     headers?: Record<string, string>;
   }): Promise<HttpResposta> => {
     const res = (body: HttpResposta): Promise<HttpResposta> => Promise.resolve(body);
-    const caminho = req.url.replace(BASE, '');
+    const caminho = req.url.replace(BASE, '').split('?')[0] ?? '';
     if (caminho === '/ofertas') {
       return res({ status: 200, body: { ofertas: ['economica', 'expressa', 'pontualidade'] } });
     }
@@ -299,6 +300,77 @@ describe('argumentos inválidos e recusas do seller', () => {
     expect(pagos).toBe(2);
     expect(r.compras).toEqual([{ ferramenta: 'consultar_economica', valorUsdc: 0.01 }]);
     expect(r.totalGastoUsdc).toBeCloseTo(0.01, 6);
+  });
+});
+
+describe('mesmo dado não é pago duas vezes', () => {
+  const contando = () => {
+    const pagos: string[] = [];
+    const base = httpFake();
+    const http: AgenteDeps['http'] = (req) => {
+      if (req.headers?.['PAYMENT-SIGNATURE'] !== undefined) pagos.push(req.url.replace(BASE, ''));
+      return base(req);
+    };
+    return { http, pagos };
+  };
+
+  it('pontualidade vai ao seller pela rota e a 2ª consulta da rota reusa a compra', async () => {
+    const { http, pagos } = contando();
+    const { converse, chamadas } = converseScript(
+      [
+        { name: 'consultar_pontualidade', input: { rota: 'POA-CWB', transportadora: 'Veloz' } },
+        { name: 'consultar_pontualidade', input: { rota: 'POA-CWB', transportadora: 'TransLog' } },
+      ],
+      'ok',
+    );
+    const r = await executarTarefa('pedido', deps(http, converse), 0.05);
+    expect(pagos).toEqual(['/historico/pontualidade?rota=POA-CWB']);
+    expect(r.compras).toEqual([{ ferramenta: 'consultar_pontualidade', valorUsdc: 0.02 }]);
+    expect(r.bloqueios).toEqual([]);
+    const resultados = chamadas[1]?.at(-1)?.content as {
+      toolResult: { content: { json: unknown }[] };
+    }[];
+    expect(resultados[1]?.toolResult.content[0]?.json).toEqual(
+      resultados[0]?.toolResult.content[0]?.json,
+    );
+  });
+
+  it('cotação repetida com os mesmos argumentos é paga uma vez; outra rota paga de novo', async () => {
+    const { http, pagos } = contando();
+    const { converse } = converseScript(
+      [
+        { name: 'consultar_expressa', input },
+        { name: 'consultar_expressa', input: { ...input, pesoKg: '10' } },
+        { name: 'consultar_expressa', input: { ...input, destino: 'GRU' } },
+      ],
+      'ok',
+    );
+    const r = await executarTarefa('pedido', deps(http, converse), 0.1);
+    expect(pagos).toHaveLength(2);
+    expect(r.totalGastoUsdc).toBeCloseTo(0.06, 6);
+  });
+});
+
+describe('aPartirDoTitulo', () => {
+  it('descarta texto antes do primeiro título', () => {
+    const r = aPartirDoTitulo('Recomendação\nMesmo sem TransLog...\n\n## Veloz · rede expressa\nx');
+    expect(r).toBe('## Veloz · rede expressa\nx');
+  });
+
+  it.each(['## Já começa no título', 'sem título nenhum', 'texto com ## no meio'])(
+    'mantém %j',
+    (t) => {
+      expect(aPartirDoTitulo(t)).toBe(t);
+    },
+  );
+
+  it('a resposta da tarefa já sai a partir do título', async () => {
+    const { converse } = converseScript(
+      [{ name: 'listar_ofertas', input: {} }],
+      'Preâmbulo.\n## Veloz · rede expressa',
+    );
+    const r = await executarTarefa('pedido', deps(httpFake(), converse));
+    expect(r.resposta).toBe('## Veloz · rede expressa');
   });
 });
 

@@ -98,14 +98,12 @@ const TOOLS: ToolSpec[] = [
   {
     name: 'consultar_pontualidade',
     description:
-      'Compra o histórico de pontualidade por transportadora e rota (%, período, amostra).',
+      'Compra o histórico de pontualidade de todas as transportadoras de uma rota (%, período, amostra). Uma consulta por rota já traz todas.',
     inputSchema: {
       json: {
         type: 'object',
-        properties: {
-          transportadora: { type: 'string' },
-          rota: { type: 'string' },
-        },
+        properties: { rota: { type: 'string', description: 'Origem-destino, ex.: POA-CWB' } },
+        required: ['rota'],
       },
     },
   },
@@ -153,7 +151,8 @@ Compra de dados: compre só a informação que muda a decisão.
 - Prazo apertado (horário-limite em até 2 dias): vá direto à expressa e não
   compre a econômica.
 - Se uma única expressa cumprir o prazo, encerre; se duas cumprirem e a
-  diferença de preço for aceitável, consulte a pontualidade.
+  diferença de preço for aceitável, consulte a pontualidade uma única vez,
+  pela rota: ela traz todas as transportadoras.
 - Se a pontualidade não puder ser consultada, escolha a mais barata entre as
   que cumprem.
 
@@ -220,6 +219,12 @@ function normalizarCotacao(cotacao: Record<string, unknown>): Record<string, unk
   return out;
 }
 
+/** Resposta final a partir do título: descarta texto que o modelo ponha antes do `## `. */
+export const aPartirDoTitulo = (texto: string): string => {
+  const i = texto.search(/^## /m);
+  return i > 0 ? texto.slice(i) : texto;
+};
+
 /** Rotas cobertas pela oferta em /ofertas; null se o seller não as publicar. */
 function coberturaDe(ofertas: unknown, caminho: string): readonly string[] | null {
   const lista = (ofertas as { ofertas?: unknown } | null)?.ofertas;
@@ -239,6 +244,7 @@ async function executarFerramenta(
   orcamento: Orcamento,
   rastreio: Pick<ResultadoTarefa, 'compras' | 'bloqueios'>,
   ofertas: () => Promise<unknown>,
+  comprados: Map<string, unknown>,
 ): Promise<unknown> {
   if (name === 'listar_ofertas') return ofertas();
   const paga = PAGAS[name];
@@ -256,13 +262,23 @@ async function executarFerramenta(
 
   const { limite, ...resto } = input;
   const cotacao = normalizarCotacao(resto);
+  const pontualidade = name === 'consultar_pontualidade';
+  const query = pontualidade && rota !== undefined ? `?rota=${encodeURIComponent(rota)}` : '';
   const pedido = async (headers?: Record<string, string>) =>
     deps.http({
       method: paga.method,
-      url: `${deps.sellerUrl}${paga.caminho}`,
-      ...(name === 'consultar_pontualidade' ? {} : { body: cotacao }),
+      url: `${deps.sellerUrl}${paga.caminho}${query}`,
+      ...(pontualidade ? {} : { body: cotacao }),
       ...(headers === undefined ? {} : { headers }),
     });
+  const agora = deps.agora?.() ?? new Date();
+
+  // O mesmo dado não é pago duas vezes na mesma tarefa.
+  const chave = `${paga.caminho}${query} ${pontualidade ? '' : JSON.stringify(cotacao)}`;
+  if (comprados.has(chave)) {
+    console.info(JSON.stringify({ evento: 'x402.reuso', recurso: paga.caminho }));
+    return anotarPrazo(comprados.get(chave), limite, agora);
+  }
 
   const primeiro = await pedido();
   if (primeiro.status === 200) return primeiro.body;
@@ -317,7 +333,8 @@ async function executarFerramenta(
         valorUsdc: v.valorUsdc,
         ...(transacao === undefined || transacao === '' ? {} : { transacao }),
       });
-      return anotarPrazo(pago.body, limite, deps.agora?.() ?? new Date());
+      comprados.set(chave, pago.body);
+      return anotarPrazo(pago.body, limite, agora);
     }
     orcamento.liberar(v.reserva);
     return {
@@ -346,6 +363,7 @@ export async function executarTarefa(
       .http({ method: 'GET', url: `${deps.sellerUrl}/ofertas` })
       .then((r) => r.body));
   const rastreio = { compras: [], bloqueios: [] } as Pick<ResultadoTarefa, 'compras' | 'bloqueios'>;
+  const comprados = new Map<string, unknown>();
   const mensagens: Mensagem[] = [
     {
       role: 'user',
@@ -370,7 +388,7 @@ export async function executarTarefa(
         .map((b) => b.text)
         .join('\n');
       return {
-        resposta: texto,
+        resposta: aPartirDoTitulo(texto),
         totalGastoUsdc: orcamento.gastoConfirmadoUsdc,
         ...rastreio,
       };
@@ -385,6 +403,7 @@ export async function executarTarefa(
         orcamento,
         rastreio,
         ofertas,
+        comprados,
       );
       resultados.push({
         toolResult: { toolUseId: t.toolUse.toolUseId, content: [{ json }] },
