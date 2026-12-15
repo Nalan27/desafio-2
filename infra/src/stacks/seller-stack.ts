@@ -38,10 +38,6 @@ export class SellerStack extends Stack {
       reason: 'DLQ não se aplica: a API responde na hora, não há reprocessamento.',
     });
     Validations.of(fn).acknowledge({
-      id: 'AwsSolutions-IAM5',
-      reason: 'wildcard apenas no ARN do log group gerenciado pelo CDK.',
-    });
-    Validations.of(fn).acknowledge({
       id: 'AwsSolutions-IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]',
       reason: 'policy gerenciada padrão de logs da Lambda; permissões amplas não se aplicam.',
     });

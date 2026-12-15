@@ -102,9 +102,15 @@ export class BuyerStack extends Stack {
       id: 'AwsSolutions-L1',
       reason: 'DLQ não se aplica: a API responde na hora, não há reprocessamento.',
     });
+    // Acks granulares: o curinga é só a região dos ARNs do Bedrock — o
+    // inference profile `us.` roteia entre regiões e não aceita região fixa.
     Validations.of(fn).acknowledge({
-      id: 'AwsSolutions-IAM5',
-      reason: 'wildcards em região de inference-profile e ARN de log gerenciado pelo CDK.',
+      id: `AwsSolutions-IAM5[Resource::arn:aws:bedrock:*::foundation-model/${modelId.replace(/^(us|eu|apac|global)\./, '')}]`,
+      reason: 'o foundation model ARN exige `*` na região (roteamento cross-region).',
+    });
+    Validations.of(fn).acknowledge({
+      id: `AwsSolutions-IAM5[Resource::arn:aws:bedrock:*:<AWS::AccountId>:inference-profile/${modelId}]`,
+      reason: 'o inference profile ARN exige `*` na região (roteamento cross-region).',
     });
     Validations.of(fn).acknowledge({
       id: 'AwsSolutions-IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]',

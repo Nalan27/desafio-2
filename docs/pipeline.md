@@ -11,7 +11,7 @@ monorepo do desafio (seller + buyer + frontend + infra).
 | 2 · Tamanho do PR            | label `size/*`, só aviso                                 | [`pr-hygiene.yml`](../.github/workflows/pr-hygiene.yml) job `pr-size`                         |
 | 2 · Regras de merge          | checks obrigatórios, 1 aprovação, CODEOWNERS             | [`rulesets/main.json`](../.github/rulesets/main.json), [`CODEOWNERS`](../.github/CODEOWNERS)  |
 | 3A · Dependências            | PRs agrupados, cooldown, security imediato               | [`dependabot.yml`](../.github/dependabot.yml), [`.npmrc`](../.npmrc), job `dependency-review` |
-| 3B · cdk-nag                 | segurança da infra no synth                              | job `infra` no `pr.yml` — pendente, chega com a stack CDK (issue #6)                          |
+| 3B · cdk-nag                 | segurança da infra no synth                              | job `infra` no `pr.yml` (`cdk synth` + `validation-report.json` como artefato)                |
 | 3C · SAST                    | Semgrep em todo PR, CodeQL                               | job `semgrep`, [`.semgrep/`](../.semgrep/), [`codeql.yml`](../.github/workflows/codeql.yml)   |
 | 3C · Segredos                | gitleaks local e na CI; push protection nas Settings     | pre-commit `gitleaks`, job `secrets`                                                          |
 | CI como superfície de ataque | actions por SHA, permissões mínimas, sem injeção         | job `workflows` (zizmor), `permissions:` em cada workflow                                     |
@@ -30,6 +30,7 @@ merge: mude os dois juntos.
 | `secrets`           | gitleaks no histórico                                             | Sim                   |
 | `workflows`         | zizmor                                                            | Sim                   |
 | `dependency-review` | dependência nova com vulnerabilidade                              | Só `high` ou acima    |
+| `infra`             | `cdk synth` com cdk-nag (AwsSolutions) como plugin de validação   | Sim                   |
 | `pr-title`          | Conventional Commits                                              | Sim                   |
 | `pr-size`           | label de tamanho                                                  | Não, só aviso         |
 | `codeql (...)`      | CodeQL `security-extended`                                        | Não (informativo)     |
@@ -38,7 +39,8 @@ merge: mude os dois juntos.
 
 - **Semgrep**: `// nosemgrep: <rule-id>` na linha, com comentário explicando o porquê.
 - **zizmor**: `# zizmor: ignore[<audit>]` com justificativa, como em `pr-hygiene.yml`.
-- **cdk-nag** (quando a infra chegar): `Validations.of(construct).acknowledge({ id: 'RuleId[FindingId]', reason })`.
+- **cdk-nag**: `Validations.of(construct).acknowledge({ id: 'RuleId[FindingId]', reason })`,
+  sempre granular (`AwsSolutions-IAM5[Resource::...]`), nunca o ID da regra inteira.
 
 Toda exceção passa por review; `CODEOWNERS` exige dono para `.github/`, `.semgrep/` e `infra/`.
 
