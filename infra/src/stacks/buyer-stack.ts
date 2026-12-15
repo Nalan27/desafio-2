@@ -63,6 +63,10 @@ export class BuyerStack extends Stack {
       userPool: pool,
       generateSecret: false,
       authFlows: { userSrp: true },
+      // Sessão curta: refresh de 1 dia (default é 30) e tokens de 15 min.
+      accessTokenValidity: Duration.minutes(15),
+      idTokenValidity: Duration.minutes(15),
+      refreshTokenValidity: Duration.days(1),
     });
 
     const modelId =

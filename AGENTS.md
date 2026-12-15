@@ -116,14 +116,11 @@ Logs úteis: `x402.decisao`, `x402.liquidacao`, `x402.recusa` (status, motivo, t
 - **Pendente — validar #69 pelo frontend:** POA→CWB, 10 kg, 0,2 m³, limite quinta 17/12 12h.
   Esperado: datas com dia da semana certo; econômica (se tentada) em "Compras bloqueadas" com o
   motivo do prazo e sem pagamento; no máximo 1 pontualidade. Conferir nos logs do buyer.
-- **Opcional — teto máximo no backend:** `buyer/src/api.ts` (`tetoDoBody`) aceita qualquer
-  `tetoUsdc >= 0`. Não viola o enunciado (o dono define o teto fora do chat), mas um teto máximo
-  fixo (ex.: 1 USDC) seria um reforço simples.
-- **Opcional — ADR do Amplify no README:** hoje a justificativa está só em `docs/deploy.md`.
-  Contexto: SCP nega `cloudfront:CreateOriginAccessControl`. Decisão: Amplify Hosting plano Basic
-  ($0), app via CDK sem repositório e `enableAutoBuild: false`, upload manual por zip (cumpre
-  "deploy manual, sem CI/CD"). Alternativas descartadas: S3 website público (HTTP, bucket
-  público); CloudFront com OAI legado (obsoleto, não testado contra a SCP).
+- **Feito nesta sessão (PR feat/endurecer-teto-e-sessao):** teto máximo `TETO_MAXIMO_USDC = '1'`
+  no backend (`tetoDoBody` rejeita acima disso), sessão Cognito curta no `UserPoolClient`
+  (access/id 15 min, refresh 1 dia — antes: 60 min / 30 dias) e ADR do Amplify no README.
+  **Pendente:** `cdk deploy BuyerStack` para aplicar a validade dos tokens no client (mudança só
+  no Cognito; a Lambda não muda).
 - **Decisões confirmadas na conversa:** sem banco de dados (orçamento por tarefa vive numa única
   invocação da Lambda; registros ficam on-chain e no CloudWatch). Banco só seria necessário para
   teto entre tarefas, histórico, idempotência de tarefa ou tarefas assíncronas > 30 s.
@@ -134,8 +131,8 @@ Logs úteis: `x402.decisao`, `x402.liquidacao`, `x402.recusa` (status, motivo, t
   include); acks `AwsSolutions-IAM5` granulares — **o seller não precisa mais de ack IAM5**
   (`createDefaultPolicies: false` no cdk.json elimina o policy de logs; confirmado no
   validation-report), buyer tem 2 acks `Resource::arn:aws:bedrock:*...`; Dependabot ignora major
-  de `typescript`; `docs/pipeline.md` corrigido. **Depois do merge:** adicionar
-  `{ "context": "infra" }` em `.github/rulesets/main.json` e rodar `scripts/apply-ruleset.sh` (admin).
+  de `typescript`; `docs/pipeline.md` corrigido. **Feito:** mergeado no PR #72 e ruleset aplicado
+  (`infra` já é check obrigatório na main).
   Descobrir IDs granulares: remover o ack, rodar `cdk synth` e ler o `ruleName` no
   `cdk.out/validation-report.json`.
   Diferenças mantidas vs. referência: `pull_request` (não `pull_request_target`) no

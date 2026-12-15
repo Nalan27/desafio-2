@@ -6,6 +6,10 @@
 
 export const TETO_PADRAO_USDC = '0.05';
 
+// Teto máximo absoluto por tarefa: mesmo quem define o teto (o dono, fora do
+// chat) não passa disso — defesa em profundidade contra body adulterado.
+export const TETO_MAXIMO_USDC = '1';
+
 const MICRO = 1_000_000;
 
 const paraMicro = (usdc: number): number => {
