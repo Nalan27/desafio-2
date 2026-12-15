@@ -379,6 +379,7 @@ describe('cobertura publicada em /ofertas', () => {
     ofertas: Object.keys(PRECOS).map((caminho) => ({
       caminho,
       cobertura: { rotas: ['POA-CWB', 'POA-GRU'] },
+      ...(caminho === '/rede-economica/cotacoes' ? { prazoMinimoDias: { 'POA-CWB': 3 } } : {}),
     })),
   };
   const comCobertura = () => {
@@ -432,6 +433,47 @@ describe('cobertura publicada em /ofertas', () => {
     const r = await executarTarefa('POA→CWB', deps(http, converse));
     expect(r.compras).toEqual([{ ferramenta: 'consultar_expressa', valorUsdc: 0.03 }]);
     expect(urls.filter((u) => u === '/ofertas')).toHaveLength(1);
+  });
+
+  // terça 15/12/2026 11:20 em Brasília; econômica POA-CWB entrega no mínimo sexta 18/12 23:59
+  const terca = () => new Date('2026-12-15T14:20:00Z');
+
+  it('econômica que não cumpre o limite é bloqueada sem consultar a rota paga', async () => {
+    const { http, urls } = comCobertura();
+    const { converse } = converseScript(
+      [
+        {
+          name: 'consultar_economica',
+          input: { ...input, limite: '2026-12-17T12:00:00-03:00' },
+        },
+      ],
+      'ok',
+    );
+    const r = await executarTarefa('pedido', { ...deps(http, converse), agora: terca });
+    expect(r.compras).toEqual([]);
+    expect(r.bloqueios).toEqual([
+      {
+        ferramenta: 'consultar_economica',
+        motivo:
+          'rede econômica não cumpre o limite (quinta-feira, 17/12 às 12:00): o menor prazo em POA-CWB é 3 dias, entrega até sexta-feira, 18/12 às 23:59',
+      },
+    ]);
+    expect(urls).toEqual(['/ofertas']);
+  });
+
+  it.each([
+    ['limite que a econômica cumpre', { limite: '2026-12-18T23:59:00-03:00' }],
+    ['sem limite', {}],
+    ['rota sem prazo publicado', { destino: 'GRU', limite: '2026-12-15T23:00:00-03:00' }],
+  ])('econômica segue para a compra: %s', async (_, extra) => {
+    const { http } = comCobertura();
+    const { converse } = converseScript(
+      [{ name: 'consultar_economica', input: { ...input, ...extra } }],
+      'ok',
+    );
+    const r = await executarTarefa('pedido', { ...deps(http, converse), agora: terca });
+    expect(r.bloqueios).toEqual([]);
+    expect(r.compras).toEqual([{ ferramenta: 'consultar_economica', valorUsdc: 0.01 }]);
   });
 
   it('pontualidade sem rota não é bloqueada pela cobertura', async () => {
