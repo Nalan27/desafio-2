@@ -88,19 +88,44 @@ cd .. && scripts/deploy-frontend.sh d1ijs6aea88y0s   # frontend no Amplify
 - Heredocs muito longos no shell da ferramenta podem ser truncados; para arquivos grandes,
   use a ferramenta de escrita de arquivos.
 
-## Diagnóstico de 14/12 (resolvido em 15/12, PR #67 + este PR)
+## Correções de 15/12 (PRs #67, #68, #69 — todos em produção)
 
-Sintoma no frontend: "pagamento rejeitado pelos servidores das transportadoras". Não era saldo.
+Sintoma inicial no frontend: "pagamento rejeitado pelos servidores das transportadoras". Não era saldo.
 
-1. **Seller cobrava 402 por body inválido** e o buyer assinava à toa. Agora o seller responde 400
-   antes do 402; o buyer coage `pesoKg`/`volumeM3` em texto e devolve o motivo ao agente.
-2. **Facilitador x402.org intermitente** (`invalid_exact_evm_transaction_failed` no `/settle`):
-   o buyer repete 1 vez com nova assinatura. Visto em produção em 15/12: falha → `repetir: true`
-   → liquidação ok 0,7 s depois, uma única cobrança.
-3. **Pontualidade comprada duas vezes:** o buyer não mandava `?rota=` (o seller devolvia tudo) e o
-   modelo comprava por transportadora. Agora a consulta vai pela rota e o mesmo dado não é pago
-   duas vezes na mesma tarefa (`x402.reuso` no log). A resposta final é cortada a partir do
+1. **#67 — Seller cobrava 402 por body inválido** e o buyer assinava à toa. Agora o seller responde
+   400 antes do 402; o buyer coage `pesoKg`/`volumeM3` em texto e devolve o motivo ao agente.
+2. **#67 — Facilitador x402.org intermitente** (`invalid_exact_evm_transaction_failed` no `/settle`):
+   o buyer repete 1 vez com nova assinatura. Visto em produção: falha → `repetir: true` →
+   liquidação ok 0,7 s depois, uma única cobrança.
+3. **#68 — Pontualidade comprada duas vezes:** o buyer não mandava `?rota=` (o seller devolvia
+   tudo) e o modelo comprava por transportadora. Agora a consulta vai pela rota e o mesmo dado não
+   é pago duas vezes na mesma tarefa (`x402.reuso`). A resposta final é cortada a partir do
    primeiro `## ` (o modelo às vezes escreve um preâmbulo).
+4. **#69 — Dia da semana errado** ("terça, 16/12"; 16/12/2026 é quarta): o código manda
+   `entregaTexto`/`limiteTexto` prontos (`textoBrasilia` em `buyer/src/prazo.ts`) e o prompt manda
+   copiar. **Econômica inútil:** o seller publica `prazoMinimoDias` por rota em `/ofertas` e o
+   buyer bloqueia em código a econômica quando nem o menor prazo cumpre o `limite`.
 
 Logs úteis: `x402.decisao`, `x402.liquidacao`, `x402.recusa` (status, motivo, tentativa, repetir),
 `x402.reuso`.
+
+## Estado atual e próximos passos (15/12, fim da sessão)
+
+- `main` em `15635c1` (#69). SellerStack e BuyerStack deployados com todos os `-c`; frontend sem
+  mudanças (não precisa redeploy). `/ofertas` já publica `prazoMinimoDias`.
+- **Pendente — validar #69 pelo frontend:** POA→CWB, 10 kg, 0,2 m³, limite quinta 17/12 12h.
+  Esperado: datas com dia da semana certo; econômica (se tentada) em "Compras bloqueadas" com o
+  motivo do prazo e sem pagamento; no máximo 1 pontualidade. Conferir nos logs do buyer.
+- **Opcional — teto máximo no backend:** `buyer/src/api.ts` (`tetoDoBody`) aceita qualquer
+  `tetoUsdc >= 0`. Não viola o enunciado (o dono define o teto fora do chat), mas um teto máximo
+  fixo (ex.: 1 USDC) seria um reforço simples.
+- **Opcional — ADR do Amplify no README:** hoje a justificativa está só em `docs/deploy.md`.
+  Contexto: SCP nega `cloudfront:CreateOriginAccessControl`. Decisão: Amplify Hosting plano Basic
+  ($0), app via CDK sem repositório e `enableAutoBuild: false`, upload manual por zip (cumpre
+  "deploy manual, sem CI/CD"). Alternativas descartadas: S3 website público (HTTP, bucket
+  público); CloudFront com OAI legado (obsoleto, não testado contra a SCP).
+- **Decisões confirmadas na conversa:** sem banco de dados (orçamento por tarefa vive numa única
+  invocação da Lambda; registros ficam on-chain e no CloudWatch). Banco só seria necessário para
+  teto entre tarefas, histórico, idempotência de tarefa ou tarefas assíncronas > 30 s.
+- Plano do Amplify ainda não conferido no console (Amplify → us-east-1 → Plan/Billing); o
+  `docs/deploy.md` registra Basic.
