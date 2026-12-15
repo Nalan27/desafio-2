@@ -36,7 +36,7 @@ Todos os deploys usam os mesmos `-c` (valores públicos, nenhum segredo):
 ```bash
 cd infra && npm run build
 CTX="-c sellerPayTo=0xSEU_ENDERECO_DE_TESTE \
-     -c facilitatorUrl=https://x402.org/facilitator \
+     -c facilitatorUrl=https://facilitator.payai.network \
      -c sellerUrl=<SellerApiUrl> \
      -c frontendUrl=<SiteUrl>"
 ```

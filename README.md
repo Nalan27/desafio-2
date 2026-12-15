@@ -77,7 +77,7 @@ export AWS_PROFILE=<perfil>          # aws sso login --profile <perfil>
 npm run build -w infra && cd infra
 npx cdk deploy SellerStack BuyerStack --concurrency 2 \
   -c sellerPayTo=<endereço que recebe> \
-  -c facilitatorUrl=https://x402.org/facilitator \
+  -c facilitatorUrl=https://facilitator.payai.network \
   -c sellerUrl=<SellerApiUrl> \
   -c frontendUrl=<SiteUrl>
 cd .. && scripts/deploy-frontend.sh <AmplifyAppId>
