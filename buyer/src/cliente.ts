@@ -18,8 +18,66 @@ export interface HttpCliente {
     url: string;
     body?: unknown;
     headers?: Record<string, string>;
-  }): Promise<{ status: number; body: unknown; headers?: Record<string, string> }>;
+  }): Promise<RespostaHttp>;
 }
+
+interface RespostaHttp {
+  status: number;
+  body: unknown;
+  headers?: Record<string, string>;
+}
+
+/** Motivo da recusa: `error` do PaymentRequired (402) ou `erro`/`error` do body. */
+export function motivoRecusa(res: RespostaHttp): string | undefined {
+  const x402 = lerPagamentoExigido(res)?.error;
+  if (x402 !== undefined) return x402;
+  const b = res.body as { erro?: unknown; error?: unknown } | null;
+  const m = typeof b === 'object' && b !== null ? (b.erro ?? b.error) : undefined;
+  return typeof m === 'string' ? m : undefined;
+}
+
+// Liquidação que falhou on-chain (ex.: invalid_exact_evm_transaction_failed no
+// facilitador x402.org): nada foi transferido, então uma nova autorização
+// (novo nonce) não gera cobrança dupla.
+const LIQUIDACAO_TRANSITORIA = /transaction_failed/;
+const MAX_TENTATIVAS = 2;
+
+/**
+ * Envia o pedido com PAYMENT-SIGNATURE. Recusas são logadas com status e
+ * motivo; falha transitória na liquidação ganha 1 nova tentativa com nova
+ * assinatura. A reserva do orçamento continua com quem chamou.
+ */
+export async function enviarPago(
+  pedido: (headers: Record<string, string>) => Promise<RespostaHttp>,
+  assinar: () => Promise<string>,
+  recurso: string,
+): Promise<RespostaHttp & { motivo?: string }> {
+  for (let tentativa = 1; ; tentativa++) {
+    const pago = await pedido({ 'PAYMENT-SIGNATURE': await assinar() });
+    if (pago.status === 200) return pago;
+    const motivo = motivoRecusa(pago);
+    const repetir =
+      pago.status === 402 &&
+      motivo !== undefined &&
+      LIQUIDACAO_TRANSITORIA.test(motivo) &&
+      tentativa < MAX_TENTATIVAS;
+    console.warn(
+      JSON.stringify({
+        evento: 'x402.recusa',
+        recurso,
+        status: pago.status,
+        motivo,
+        tentativa,
+        repetir,
+      }),
+    );
+    if (!repetir) return { ...pago, ...(motivo === undefined ? {} : { motivo }) };
+  }
+}
+
+/** Texto da recusa para o usuário/agente: "HTTP 400: motivo". */
+export const descreverRecusa = (status: number, motivo?: string): string =>
+  `HTTP ${String(status)}${motivo === undefined ? '' : `: ${motivo}`}`;
 
 export type ResultadoCompra =
   | { ok: true; dados: unknown; valorUsdc: number; transacao?: string }
@@ -49,7 +107,11 @@ export async function comprar(
   });
   if (primeiro.status === 200) return { ok: true, dados: primeiro.body, valorUsdc: 0 };
   if (primeiro.status !== 402) {
-    return { ok: false, motivo: `HTTP ${String(primeiro.status)} inesperado` };
+    const motivo = motivoRecusa(primeiro);
+    return {
+      ok: false,
+      motivo: `${descreverRecusa(primeiro.status, motivo)} inesperado`,
+    };
   }
 
   const exigido = lerPagamentoExigido(primeiro);
@@ -66,16 +128,23 @@ export async function comprar(
   registrarDecisao({ autorizada: true, valorUsdc: v.valorUsdc, recurso: req.url });
 
   try {
-    const assinatura = await deps.assinar(exigencia, exigido?.resource);
-    const pago = await deps.http({
-      method: req.method,
-      url: req.url,
-      headers: { 'PAYMENT-SIGNATURE': assinatura },
-      ...(req.body === undefined ? {} : { body: req.body }),
-    });
+    const pago = await enviarPago(
+      (headers) =>
+        deps.http({
+          method: req.method,
+          url: req.url,
+          headers,
+          ...(req.body === undefined ? {} : { body: req.body }),
+        }),
+      () => deps.assinar(exigencia, exigido?.resource),
+      req.url,
+    );
     if (pago.status !== 200) {
       orcamento.liberar(v.reserva);
-      return { ok: false, motivo: `seller recusou o pagamento (HTTP ${String(pago.status)})` };
+      return {
+        ok: false,
+        motivo: `seller recusou o pagamento (${descreverRecusa(pago.status, pago.motivo)})`,
+      };
     }
     orcamento.confirmar(v.reserva);
     const transacao = lerLiquidacao(pago.headers)?.transaction;

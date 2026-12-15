@@ -137,6 +137,13 @@ export async function handleRequest(req: Request, deps: Deps = {}): Promise<Resp
     return json(422, { erro: `rota ${foraDaCobertura} fora da cobertura`, cobertura: ROTAS });
   }
 
+  // Pedido inválido não é anunciado nem cobrado: 400 antes do 402, o cliente nem assina.
+  if (oferta.caminho !== '/historico/pontualidade' && !cotacaoValida(req.body)) {
+    return json(400, {
+      erro: 'body precisa de origem e destino (texto) e pesoKg e volumeM3 (números > 0)',
+    });
+  }
+
   const header = req.headers?.['payment-signature'];
   if (header === undefined) {
     return resposta402(req, oferta, 'PAYMENT-SIGNATURE header is required');
@@ -146,11 +153,6 @@ export async function handleRequest(req: Request, deps: Deps = {}): Promise<Resp
   const exigencia = exigenciaDe(oferta.precoUsdc);
   if (!correspondeExigencia(payload.accepted, exigencia)) {
     return resposta402(req, oferta, 'accepted não corresponde à exigência anunciada');
-  }
-
-  // Pedido inválido não é cobrado: valida antes de liquidar.
-  if (oferta.caminho !== '/historico/pontualidade' && !cotacaoValida(req.body)) {
-    return json(400, { erro: 'body precisa de origem, destino, pesoKg e volumeM3' });
   }
 
   const facilitador = deps.facilitador === undefined ? facilitadorDoAmbiente() : deps.facilitador;

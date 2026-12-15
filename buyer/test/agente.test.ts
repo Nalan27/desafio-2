@@ -232,6 +232,76 @@ describe('executarTarefa', () => {
   });
 });
 
+describe('argumentos inválidos e recusas do seller', () => {
+  it('pesoKg/volumeM3 em texto viram números antes de ir ao seller', async () => {
+    const corpos: unknown[] = [];
+    const base = httpFake();
+    const http: AgenteDeps['http'] = (req) => {
+      if (!req.url.endsWith('/ofertas')) corpos.push(req.body);
+      return base(req);
+    };
+    const { converse } = converseScript(
+      [
+        {
+          name: 'consultar_economica',
+          input: { ...input, pesoKg: '10', volumeM3: '0,2', limite: 'x' },
+        },
+      ],
+      'ok',
+    );
+    const r = await executarTarefa('pedido', deps(http, converse));
+    expect(corpos).toEqual([input, input]);
+    expect(r.compras).toHaveLength(1);
+  });
+
+  it('texto não numérico segue como está e o 400 volta ao modelo sem assinar', async () => {
+    const assinados: string[] = [];
+    const http: AgenteDeps['http'] = (req) =>
+      req.url.endsWith('/ofertas')
+        ? Promise.resolve({ status: 200, body: {} })
+        : Promise.resolve({ status: 400, body: { erro: 'pesoKg deve ser número' } });
+    const { converse, chamadas } = converseScript(
+      [{ name: 'consultar_expressa', input: { ...input, pesoKg: 'dez' } }],
+      'ok',
+    );
+    const r = await executarTarefa('pedido', {
+      ...deps(http, converse),
+      assinar: (e) => {
+        assinados.push(e.amount);
+        return Promise.resolve('x');
+      },
+    });
+    expect(assinados).toEqual([]);
+    expect(r.compras).toEqual([]);
+    expect(r.totalGastoUsdc).toBe(0);
+    const resultado = chamadas[1]?.at(-1)?.content[0] as {
+      toolResult: { content: { json: { erro: string } }[] };
+    };
+    expect(resultado.toolResult.content[0]?.json.erro).toContain(
+      'nada foi pago (HTTP 400: pesoKg deve ser número)',
+    );
+  });
+
+  it('falha transitória na liquidação é repetida uma vez e a compra conclui', async () => {
+    let pagos = 0;
+    const base = httpFake();
+    const http: AgenteDeps['http'] = (req) => {
+      if (req.headers?.['PAYMENT-SIGNATURE'] !== undefined && ++pagos === 1) {
+        return Promise.resolve({
+          status: 402,
+          body: { x402Version: 2, error: 'invalid_exact_evm_transaction_failed', accepts: [] },
+        });
+      }
+      return base(req);
+    };
+    const { converse } = converseScript([{ name: 'consultar_economica', input }], 'ok');
+    const r = await executarTarefa('pedido', deps(http, converse));
+    expect(pagos).toBe(2);
+    expect(r.compras).toEqual([{ ferramenta: 'consultar_economica', valorUsdc: 0.01 }]);
+    expect(r.totalGastoUsdc).toBeCloseTo(0.01, 6);
+  });
+});
+
 describe('cobertura publicada em /ofertas', () => {
   const OFERTAS = {
     ofertas: Object.keys(PRECOS).map((caminho) => ({
