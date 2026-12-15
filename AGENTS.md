@@ -127,5 +127,20 @@ Logs úteis: `x402.decisao`, `x402.liquidacao`, `x402.recusa` (status, motivo, t
 - **Decisões confirmadas na conversa:** sem banco de dados (orçamento por tarefa vive numa única
   invocação da Lambda; registros ficam on-chain e no CloudWatch). Banco só seria necessário para
   teto entre tarefas, histórico, idempotência de tarefa ou tarefas assíncronas > 30 s.
+- **Próxima sessão — alinhar a pipeline ao repo de referência** do workshop
+  (`gabrielmissio/Workshops-Agentic-Payments-2026-02`). Comparação feita em 15/12; num único PR:
+  1. Job `infra` no `pr.yml` como na referência: `cdk synth` com cdk-nag e upload do
+     `cdk.out/validation-report.json` como artefato. Hoje o cdk-nag só roda dentro do `npm test`
+     (`infra/test/app.test.ts`), sem check próprio. Depois do merge, adicionar `{ "context": "infra" }`
+     em `.github/rulesets/main.json` e o usuário (admin) roda `scripts/apply-ruleset.sh`.
+  2. Portar as regras Semgrep `cdk-iam-wildcard-resource` e `cdk-iam-wildcard-action`
+     (`.semgrep/cdk-iam.yml` + fixture `.ts` da referência).
+  3. Tornar granulares os acks `AwsSolutions-IAM5` (`infra/src/stacks/buyer-stack.ts` ~106,
+     `seller-stack.ts` ~41): hoje silenciam qualquer wildcard IAM futuro. Usar
+     `AwsSolutions-IAM5[Resource::...]` por finding.
+  4. Dependabot: ignorar major de `typescript` (typescript-eslint 8 exige TS < 6.1), como na referência.
+  5. Corrigir `docs/pipeline.md` (diz que cdk-nag está "pendente (issue #6)").
+     Diferenças já justificadas (manter): `pull_request` em vez de `pull_request_target` no
+     `pr-hygiene.yml`, `min-release-age=7` (ref.: 3), caminhos de monorepo na raiz.
 - Plano do Amplify ainda não conferido no console (Amplify → us-east-1 → Plan/Billing); o
   `docs/deploy.md` registra Basic.
