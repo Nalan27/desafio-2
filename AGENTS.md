@@ -120,14 +120,18 @@ Logs úteis: `x402.decisao`, `x402.liquidacao`, `x402.recusa` (status, motivo, t
 
 - `main` em `15635c1` (#69). SellerStack e BuyerStack deployados com todos os `-c`; frontend sem
   mudanças (não precisa redeploy). `/ofertas` já publica `prazoMinimoDias`.
-- **Pendente — validar #69 pelo frontend:** POA→CWB, 10 kg, 0,2 m³, limite quinta 17/12 12h.
-  Esperado: datas com dia da semana certo; econômica (se tentada) em "Compras bloqueadas" com o
-  motivo do prazo e sem pagamento; no máximo 1 pontualidade. Conferir nos logs do buyer.
+- **#69 validado em produção (15/12):** POA→CWB "até sexta 12h" → recomendou Veloz expressa,
+  "quinta-feira, 17/12 às 11:00" (dia da semana certo), 1 pontualidade + 1 expressa liquidados
+  pelo PayAI (`0x43b1d3fd…`, `0x07673ed5…`). Caminho da econômica bloqueada não foi exercido
+  (o modelo não tentou — limite folgado).
+- **Acks granulares e `AWS::AccountId`:** no synth sem env o finding usa `<AWS::AccountId>`;
+  no `cdk deploy` resolve para a conta real — reconhecer as duas formas (ver `buyer-stack.ts`).
+  Não usar `Stack.of(this).account` no id: vira token e quebra a chave do metadata
+  (`KeyMustResolveToString`); usar `props.env.account` quando definido.
 - **Feito nesta sessão (PR feat/endurecer-teto-e-sessao):** teto máximo `TETO_MAXIMO_USDC = '1'`
   no backend (`tetoDoBody` rejeita acima disso), sessão Cognito curta no `UserPoolClient`
   (access/id 15 min, refresh 1 dia — antes: 60 min / 30 dias) e ADR do Amplify no README.
-  **Pendente:** `cdk deploy BuyerStack` para aplicar a validade dos tokens no client (mudança só
-  no Cognito; a Lambda não muda).
+  `cdk deploy BuyerStack` feito em 15/12 — validade de token já valendo em produção.
 - **Decisões confirmadas na conversa:** sem banco de dados (orçamento por tarefa vive numa única
   invocação da Lambda; registros ficam on-chain e no CloudWatch). Banco só seria necessário para
   teto entre tarefas, histórico, idempotência de tarefa ou tarefas assíncronas > 30 s.
