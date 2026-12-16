@@ -69,7 +69,13 @@ export default function App() {
   const marca = (
     <div className="marca">
       <span className="marca-icone">◆</span>
-      x402 Logística
+      <span>
+        B
+        <span className="marca-ai">
+          A<span className="i-losango">ı</span>
+        </span>
+        ta Rota
+      </span>
     </div>
   );
 
