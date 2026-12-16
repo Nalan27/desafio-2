@@ -112,10 +112,18 @@ export class BuyerStack extends Stack {
       id: `AwsSolutions-IAM5[Resource::arn:aws:bedrock:*::foundation-model/${modelId.replace(/^(us|eu|apac|global)\./, '')}]`,
       reason: 'o foundation model ARN exige `*` na região (roteamento cross-region).',
     });
-    Validations.of(fn).acknowledge({
-      id: `AwsSolutions-IAM5[Resource::arn:aws:bedrock:*:<AWS::AccountId>:inference-profile/${modelId}]`,
-      reason: 'o inference profile ARN exige `*` na região (roteamento cross-region).',
-    });
+    // O finding resolve `AWS::AccountId`: `<AWS::AccountId>` no synth sem env,
+    // a conta real no `cdk deploy` — reconhecemos as duas formas.
+    const contas = [
+      '<AWS::AccountId>',
+      ...(props?.env?.account === undefined ? [] : [props.env.account]),
+    ];
+    for (const conta of new Set(contas)) {
+      Validations.of(fn).acknowledge({
+        id: `AwsSolutions-IAM5[Resource::arn:aws:bedrock:*:${conta}:inference-profile/${modelId}]`,
+        reason: 'o inference profile ARN exige `*` na região (roteamento cross-region).',
+      });
+    }
     Validations.of(fn).acknowledge({
       id: 'AwsSolutions-IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]',
       reason: 'policy gerenciada padrão de logs da Lambda; permissões amplas não se aplicam.',
