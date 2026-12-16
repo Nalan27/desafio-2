@@ -78,6 +78,50 @@ textarea {
   background: linear-gradient(135deg, var(--roxo), var(--roxo-claro));
 }
 
+/* O pingo do "i" de BAIta é um pequeno losango (ı = i sem ponto, U+0131). */
+.i-losango {
+  position: relative;
+  font-style: normal;
+}
+
+.i-losango::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0.06em;
+  width: 0.15em;
+  height: 0.15em;
+  border-radius: 1px;
+  background: var(--roxo);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.topo .i-losango::before {
+  background: var(--roxo-claro);
+}
+
+.marca-ai {
+  color: var(--roxo);
+}
+
+.topo .marca-ai {
+  color: var(--roxo-claro);
+}
+
+/* Marca com mais presença na tela de login: wordmark grande e centralizado. */
+.login-card .marca {
+  justify-content: center;
+  font-size: 1.45rem;
+  letter-spacing: 0.01em;
+}
+
+.login-card .marca-icone {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  font-size: 1.25rem;
+}
+
 .login-card h1 {
   margin: 24px 0 6px;
   font-size: 1.6rem;
@@ -186,7 +230,14 @@ textarea {
   justify-content: space-between;
 }
 
+.topo .marca {
+  font-size: 1.55rem;
+  letter-spacing: 0.01em;
+}
+
 .topo .marca-icone {
+  width: 44px;
+  height: 44px;
   background: rgb(255 255 255 / 18%);
 }
 
