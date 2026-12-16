@@ -66,12 +66,18 @@ verdes. Mapa dos portões: [docs/pipeline.md](docs/pipeline.md).
 
 Runbook completo, com pré-requisitos, contextos e incidentes: [docs/deploy.md](docs/deploy.md).
 
+**Por que Amplify e não CloudFront + S3?** A SCP da organização nega
+`cloudfront:CreateOriginAccessControl`. O Amplify Hosting (plano Basic, $0/mês) publica o
+frontend com HTTPS e pausa ao atingir a franquia em vez de cobrar — cabe no limite de US$ 10/mês
+da conta. O app não tem repositório conectado nem build automático: o conteúdo só entra pelo
+`scripts/deploy-frontend.sh`, mantendo o deploy manual exigido pelo desafio.
+
 ```bash
 export AWS_PROFILE=<perfil>          # aws sso login --profile <perfil>
 npm run build -w infra && cd infra
 npx cdk deploy SellerStack BuyerStack --concurrency 2 \
   -c sellerPayTo=<endereço que recebe> \
-  -c facilitatorUrl=https://x402.org/facilitator \
+  -c facilitatorUrl=https://facilitator.payai.network \
   -c sellerUrl=<SellerApiUrl> \
   -c frontendUrl=<SiteUrl>
 cd .. && scripts/deploy-frontend.sh <AmplifyAppId>

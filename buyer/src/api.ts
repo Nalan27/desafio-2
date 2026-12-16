@@ -4,7 +4,7 @@
 // injetado (JWKS do User Pool em produção).
 
 import { executarTarefa, type AgenteDeps, type ResultadoTarefa } from './agente.js';
-import { TETO_PADRAO_USDC } from './orcamento.js';
+import { TETO_MAXIMO_USDC, TETO_PADRAO_USDC } from './orcamento.js';
 
 export interface ApiRequest {
   method: string;
@@ -36,7 +36,12 @@ function tetoDoBody(body: unknown): number | null {
   if (typeof body !== 'object' || body === null) return Number(TETO_PADRAO_USDC);
   const teto = (body as Record<string, unknown>)['tetoUsdc'];
   if (teto === undefined) return Number(TETO_PADRAO_USDC);
-  return typeof teto === 'number' && Number.isFinite(teto) && teto >= 0 ? teto : null;
+  return typeof teto === 'number' &&
+    Number.isFinite(teto) &&
+    teto >= 0 &&
+    teto <= Number(TETO_MAXIMO_USDC)
+    ? teto
+    : null;
 }
 
 export async function handleBuyerRequest(req: ApiRequest, deps: ApiDeps): Promise<ApiResponse> {
@@ -56,7 +61,9 @@ export async function handleBuyerRequest(req: ApiRequest, deps: ApiDeps): Promis
       return json(400, { erro: 'body precisa de "pedido" (string)' });
     }
     const teto = tetoDoBody(req.body);
-    if (teto === null) return json(400, { erro: 'tetoUsdc inválido' });
+    if (teto === null) {
+      return json(400, { erro: `tetoUsdc inválido (0 a ${TETO_MAXIMO_USDC})` });
+    }
     const resultado: ResultadoTarefa = await executarTarefa(pedido, deps, teto);
     return json(200, resultado);
   }

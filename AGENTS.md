@@ -67,7 +67,7 @@ export AWS_PROFILE=desafio-1           # SSO: aws sso login --profile desafio-1
 npm run build -w infra && cd infra
 npx cdk deploy SellerStack BuyerStack --concurrency 2 \
   -c sellerPayTo=0x0c10E3F7a57d2f076F3C2c6Ed180f4De05e2576e \
-  -c facilitatorUrl=https://x402.org/facilitator \
+  -c facilitatorUrl=https://facilitator.payai.network \
   -c sellerUrl=https://51jsjsn969.execute-api.us-east-1.amazonaws.com \
   -c frontendUrl=https://main.d1ijs6aea88y0s.amplifyapp.com
 cd .. && scripts/deploy-frontend.sh d1ijs6aea88y0s   # frontend no Amplify
@@ -97,6 +97,13 @@ Sintoma inicial no frontend: "pagamento rejeitado pelos servidores das transport
 2. **#67 — Facilitador x402.org intermitente** (`invalid_exact_evm_transaction_failed` no `/settle`):
    o buyer repete 1 vez com nova assinatura. Visto em produção: falha → `repetir: true` →
    liquidação ok 0,7 s depois, uma única cobrança.
+   **15/12 à noite:** virou falha permanente — a carteira relayer do x402.org
+   (`0xd407e409...f1bf`, em `/supported` → `signers["eip155:*"]`) ficou sem ETH na Base
+   Sepolia e o `/settle` reverte com `gas required exceeds allowance` (o `/verify` continua
+   passando). **Trocamos para https://facilitator.payai.network** (sem API key, v2,
+   `eip155:84532`); deploy do SellerStack e compra de teste ok
+   (`0xf464d7d6…44f0fe`). Para diagnosticar de novo: `curl $FACILITATOR_URL/supported`,
+   pegar o signer e conferir o saldo de ETH no sepolia.base.org (`eth_getBalance`).
 3. **#68 — Pontualidade comprada duas vezes:** o buyer não mandava `?rota=` (o seller devolvia
    tudo) e o modelo comprava por transportadora. Agora a consulta vai pela rota e o mesmo dado não
    é pago duas vezes na mesma tarefa (`x402.reuso`). A resposta final é cortada a partir do
@@ -116,14 +123,11 @@ Logs úteis: `x402.decisao`, `x402.liquidacao`, `x402.recusa` (status, motivo, t
 - **Pendente — validar #69 pelo frontend:** POA→CWB, 10 kg, 0,2 m³, limite quinta 17/12 12h.
   Esperado: datas com dia da semana certo; econômica (se tentada) em "Compras bloqueadas" com o
   motivo do prazo e sem pagamento; no máximo 1 pontualidade. Conferir nos logs do buyer.
-- **Opcional — teto máximo no backend:** `buyer/src/api.ts` (`tetoDoBody`) aceita qualquer
-  `tetoUsdc >= 0`. Não viola o enunciado (o dono define o teto fora do chat), mas um teto máximo
-  fixo (ex.: 1 USDC) seria um reforço simples.
-- **Opcional — ADR do Amplify no README:** hoje a justificativa está só em `docs/deploy.md`.
-  Contexto: SCP nega `cloudfront:CreateOriginAccessControl`. Decisão: Amplify Hosting plano Basic
-  ($0), app via CDK sem repositório e `enableAutoBuild: false`, upload manual por zip (cumpre
-  "deploy manual, sem CI/CD"). Alternativas descartadas: S3 website público (HTTP, bucket
-  público); CloudFront com OAI legado (obsoleto, não testado contra a SCP).
+- **Feito nesta sessão (PR feat/endurecer-teto-e-sessao):** teto máximo `TETO_MAXIMO_USDC = '1'`
+  no backend (`tetoDoBody` rejeita acima disso), sessão Cognito curta no `UserPoolClient`
+  (access/id 15 min, refresh 1 dia — antes: 60 min / 30 dias) e ADR do Amplify no README.
+  **Pendente:** `cdk deploy BuyerStack` para aplicar a validade dos tokens no client (mudança só
+  no Cognito; a Lambda não muda).
 - **Decisões confirmadas na conversa:** sem banco de dados (orçamento por tarefa vive numa única
   invocação da Lambda; registros ficam on-chain e no CloudWatch). Banco só seria necessário para
   teto entre tarefas, histórico, idempotência de tarefa ou tarefas assíncronas > 30 s.
@@ -134,8 +138,8 @@ Logs úteis: `x402.decisao`, `x402.liquidacao`, `x402.recusa` (status, motivo, t
   include); acks `AwsSolutions-IAM5` granulares — **o seller não precisa mais de ack IAM5**
   (`createDefaultPolicies: false` no cdk.json elimina o policy de logs; confirmado no
   validation-report), buyer tem 2 acks `Resource::arn:aws:bedrock:*...`; Dependabot ignora major
-  de `typescript`; `docs/pipeline.md` corrigido. **Depois do merge:** adicionar
-  `{ "context": "infra" }` em `.github/rulesets/main.json` e rodar `scripts/apply-ruleset.sh` (admin).
+  de `typescript`; `docs/pipeline.md` corrigido. **Feito:** mergeado no PR #72 e ruleset aplicado
+  (`infra` já é check obrigatório na main).
   Descobrir IDs granulares: remover o ack, rodar `cdk synth` e ler o `ruleName` no
   `cdk.out/validation-report.json`.
   Diferenças mantidas vs. referência: `pull_request` (não `pull_request_target`) no

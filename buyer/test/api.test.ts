@@ -124,5 +124,12 @@ describe('POST /tarefas', () => {
         )
       ).status,
     ).toBe(400);
+    // Teto máximo do backend: nem o dono passa de TETO_MAXIMO_USDC pelo body.
+    const acimaDoMax = await handleBuyerRequest(
+      { method: 'POST', path: '/tarefas', headers: AUTH, body: { pedido: 'p', tetoUsdc: 1.01 } },
+      deps(),
+    );
+    expect(acimaDoMax.status).toBe(400);
+    expect((acimaDoMax.body as { erro: string }).erro).toContain('tetoUsdc');
   });
 });
