@@ -1,0 +1,588 @@
+{
+  "resumo": {
+    "executadoEm": "2026-12-16T00:31:18.155Z",
+    "casos": 20,
+    "kpiBaselineBrl": 150.49,
+    "kpiAgenteBrl": 90.73,
+    "variacaoPct": -39.7,
+    "escolhasForaDoPrazo": 0,
+    "acertosOtimo": 20,
+    "gastoConsultasUsdc": 0.68
+  },
+  "resultados": [
+    {
+      "caso": 1,
+      "pedido": "Preciso enviar 10 kg (0,2 m³) de Porto Alegre (POA) para Curitiba (CWB) e a carga tem que chegar até quinta-feira 17/12 às 8h. Qual transportadora contrato?",
+      "limite": "2026-12-17T11:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 112
+      },
+      "otimo": {
+        "transportadora": "JetCarga",
+        "origem": "POA",
+        "destino": "CWB",
+        "precoBrl": 112,
+        "janelaColeta": "2026-12-16T12:00:00-03:00",
+        "entregaPrevista": "2026-12-17T02:00:00-03:00",
+        "rede": "expressa",
+        "entrega": "2026-12-17T05:00:00.000Z"
+      },
+      "agente": {
+        "transportadora": "JetCarga",
+        "rede": "expressa",
+        "precoBrl": 112,
+        "gastoUsdc": 0.03,
+        "compras": ["consultar_expressa"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## JetCarga · rede expressa\n**Entrega prevista:** quinta-feira, 17/12 às 02:00 · **Frete:** R$ 112\n\n### Por que\n- Única opção que cumpre o prazo limite (8h de folga)\n- Coleta amanhã à noite, chegada madrugada de quinta\n\n### Opções avaliadas\n- **JetCarga** — quinta-feira, 17/12 às 02:00 — R$ 112 — cumpre\n- **Veloz** — quinta-feira, 17/12 às 11:00 — R$ 83 — não cumpre (3h após o limite)\n- **TransLog** — quinta-feira, 17/12 às 13:00 — R$ 89 — não cumpre (5h após o limite)"
+    },
+    {
+      "caso": 2,
+      "pedido": "Preciso enviar 25 kg (0,4 m³) de Porto Alegre (POA) para Curitiba (CWB) e a carga tem que chegar até quinta-feira 17/12 às 12h. Qual transportadora contrato?",
+      "limite": "2026-12-17T15:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 169
+      },
+      "otimo": {
+        "transportadora": "Veloz",
+        "origem": "POA",
+        "destino": "CWB",
+        "precoBrl": 125,
+        "janelaColeta": "2026-12-16T15:00:00-03:00",
+        "entregaPrevista": "2026-12-17T11:00:00-03:00",
+        "rede": "expressa",
+        "entrega": "2026-12-17T14:00:00.000Z"
+      },
+      "agente": {
+        "transportadora": "Veloz",
+        "rede": "expressa",
+        "precoBrl": 125,
+        "gastoUsdc": 0.05,
+        "compras": ["consultar_expressa", "consultar_pontualidade"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## Veloz · rede expressa\n**Entrega prevista:** quinta-feira, 17/12 às 11:00 · **Frete:** R$ 125\n\n### Por que\n- Cumpre o prazo com 1 hora de folga, chegando antes do limite\n- Melhor pontualidade da rota (96,2%) com preço mais competitivo\n\n### Opções avaliadas\n- **Veloz** — quinta-feira, 17/12 às 11:00 — R$ 125 — cumpre\n- **JetCarga** — quinta-feira, 17/12 às 02:00 — R$ 169 — cumpre (entrega muito antecipada)\n- **TransLog** — quinta-feira, 17/12 às 13:00 — não cumpre (ultrapassa o limite em 1 hora)"
+    },
+    {
+      "caso": 3,
+      "pedido": "Preciso enviar 5 kg (0,05 m³) de Porto Alegre (POA) para Curitiba (CWB) e a carga tem que chegar até quinta-feira 17/12 às 14h. Qual transportadora contrato?",
+      "limite": "2026-12-17T17:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 88
+      },
+      "otimo": {
+        "transportadora": "Veloz",
+        "origem": "POA",
+        "destino": "CWB",
+        "precoBrl": 65.25,
+        "janelaColeta": "2026-12-16T15:00:00-03:00",
+        "entregaPrevista": "2026-12-17T11:00:00-03:00",
+        "rede": "expressa",
+        "entrega": "2026-12-17T14:00:00.000Z"
+      },
+      "agente": {
+        "transportadora": "Veloz",
+        "rede": "expressa",
+        "precoBrl": 65.25,
+        "gastoUsdc": 0.05,
+        "compras": ["consultar_expressa", "consultar_pontualidade"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## Veloz · rede expressa\n**Entrega prevista:** quinta-feira, 17/12 às 11:00 · **Frete:** R$ 65,25\n\n### Por que\n- Maior pontualidade (96,2% de efetividade na rota em 1.834 entregas)\n- Melhor custo-benefício: mais barata entre as que cumprem o prazo com folga de 3 horas\n\n### Opções avaliadas\n- **Veloz** — quinta-feira, 17/12 às 11:00 — R$ 65,25 — cumpre\n- **TransLog** — quinta-feira, 17/12 às 13:00 — R$ 71,25 — cumpre\n- **JetCarga** — quinta-feira, 17/12 às 02:00 — R$ 88,00 — cumpre"
+    },
+    {
+      "caso": 4,
+      "pedido": "Preciso enviar 40 kg (0,6 m³) de Porto Alegre (POA) para Curitiba (CWB) e a carga tem que chegar até terça-feira 22/12 às 18h. Qual transportadora contrato?",
+      "limite": "2026-12-22T21:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 226
+      },
+      "otimo": {
+        "transportadora": "CargaSul",
+        "origem": "POA",
+        "destino": "CWB",
+        "precoBrl": 68,
+        "prazoDias": 3,
+        "rede": "econômica",
+        "entrega": "2026-12-19T02:59:00.000Z"
+      },
+      "agente": {
+        "transportadora": "CargaSul",
+        "rede": "econômica",
+        "precoBrl": 68,
+        "gastoUsdc": 0.01,
+        "compras": ["consultar_economica"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## CargaSul · rede econômica\n**Entrega prevista:** sexta-feira, 18/12 às 23:59 · **Frete:** R$ 68\n\n### Por que\n- Atende ao prazo com folga de 3 dias e meio\n- Melhor preço entre as opções\n\n### Opções avaliadas\n- **CargaSul** — sexta-feira, 18/12 às 23:59 — R$ 68 — cumpre\n- **EcoFrete** — sexta-feira, 18/12 às 23:59 — R$ 69 — cumpre\n- **RotaLenta** — sábado, 19/12 às 23:59 — R$ 70 — cumpre"
+    },
+    {
+      "caso": 5,
+      "pedido": "Preciso enviar 15 kg (0,3 m³) de Porto Alegre (POA) para Curitiba (CWB) e a carga tem que chegar até segunda-feira 21/12 às 18h. Qual transportadora contrato?",
+      "limite": "2026-12-21T21:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 133
+      },
+      "otimo": {
+        "transportadora": "RotaLenta",
+        "origem": "POA",
+        "destino": "CWB",
+        "precoBrl": 36.5,
+        "prazoDias": 4,
+        "rede": "econômica",
+        "entrega": "2026-12-20T02:59:00.000Z"
+      },
+      "agente": {
+        "transportadora": "RotaLenta",
+        "rede": "econômica",
+        "precoBrl": 36.5,
+        "gastoUsdc": 0.01,
+        "compras": ["consultar_economica"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## RotaLenta · rede econômica\n**Entrega prevista:** sábado, 19/12 às 23:59 · **Frete:** R$ 36,50\n\n### Por que\n- Cumpre o prazo com 42 horas de folga (você precisa até segunda às 18h)\n- Mais barata entre as opções que entregam no prazo\n- Prazo folgado dispensa rede expressa\n\n### Opções avaliadas\n- **RotaLenta** — sábado, 19/12 às 23:59 — R$ 36,50 — cumpre\n- **EcoFrete** — sexta-feira, 18/12 às 23:59 — R$ 39,00 — cumpre\n- **CargaSul** — sexta-feira, 18/12 às 23:59 — R$ 41,50 — cumpre"
+    },
+    {
+      "caso": 6,
+      "pedido": "Preciso enviar 8 kg (0,1 m³) de Porto Alegre (POA) para Curitiba (CWB) e a carga tem que chegar até quinta-feira 17/12 às 18h. Qual transportadora contrato?",
+      "limite": "2026-12-17T21:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 100
+      },
+      "otimo": {
+        "transportadora": "Veloz",
+        "origem": "POA",
+        "destino": "CWB",
+        "precoBrl": 74.1,
+        "janelaColeta": "2026-12-16T15:00:00-03:00",
+        "entregaPrevista": "2026-12-17T11:00:00-03:00",
+        "rede": "expressa",
+        "entrega": "2026-12-17T14:00:00.000Z"
+      },
+      "agente": {
+        "transportadora": "Veloz",
+        "rede": "expressa",
+        "precoBrl": 74.1,
+        "gastoUsdc": 0.05,
+        "compras": ["consultar_expressa", "consultar_pontualidade"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## Veloz · rede expressa\n**Entrega prevista:** quinta-feira, 17/12 às 11:00 · **Frete:** R$ 74,10\n\n### Por que\n- Mais barata entre as que cumprem o prazo\n- Melhor pontualidade na rota: 96,2% de entregas no prazo\n\n### Opções avaliadas\n- **JetCarga** — quinta-feira, 17/12 às 02:00 — R$ 100,00 — cumpre\n- **Veloz** — quinta-feira, 17/12 às 11:00 — R$ 74,10 — cumpre\n- **TransLog** — quinta-feira, 17/12 às 13:00 — R$ 80,10 — cumpre"
+    },
+    {
+      "caso": 7,
+      "pedido": "Preciso enviar 30 kg (0,5 m³) de Porto Alegre (POA) para Curitiba (CWB) e a carga tem que chegar até quinta-feira 17/12 às 12h. Qual transportadora contrato?",
+      "limite": "2026-12-17T15:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 190
+      },
+      "otimo": {
+        "transportadora": "Veloz",
+        "origem": "POA",
+        "destino": "CWB",
+        "precoBrl": 140.5,
+        "janelaColeta": "2026-12-16T15:00:00-03:00",
+        "entregaPrevista": "2026-12-17T11:00:00-03:00",
+        "rede": "expressa",
+        "entrega": "2026-12-17T14:00:00.000Z"
+      },
+      "agente": {
+        "transportadora": "Veloz",
+        "rede": "expressa",
+        "precoBrl": 140.5,
+        "gastoUsdc": 0.05,
+        "compras": ["consultar_expressa", "consultar_pontualidade"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## Veloz · rede expressa\n**Entrega prevista:** quinta-feira, 17/12 às 11:00 · **Frete:** R$ 140,50\n\n### Por que\n- Cumpre o prazo com 1 hora de folga\n- Melhor custo-benefício: R$ 49,50 mais barata que a segunda opção\n- Pontualidade de 96,2% nesta rota (amostra de 1.834 entregas)\n\n### Opções avaliadas\n- **Veloz** — quinta-feira, 17/12 às 11:00 — R$ 140,50 — cumpre\n- **JetCarga** — quinta-feira, 17/12 às 02:00 — R$ 190,00 — cumpre\n- **TransLog** — quinta-feira, 17/12 às 13:00 — não cumpre (ultrapassa o limite em 1 hora)"
+    },
+    {
+      "caso": 8,
+      "pedido": "Preciso enviar 10 kg (0,2 m³) de Porto Alegre (POA) para Guarulhos (GRU) e a carga tem que chegar até quinta-feira 17/12 às 12h. Qual transportadora contrato?",
+      "limite": "2026-12-17T15:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 112
+      },
+      "otimo": {
+        "transportadora": "JetCarga",
+        "origem": "POA",
+        "destino": "GRU",
+        "precoBrl": 112,
+        "janelaColeta": "2026-12-16T12:00:00-03:00",
+        "entregaPrevista": "2026-12-17T10:00:00-03:00",
+        "rede": "expressa",
+        "entrega": "2026-12-17T13:00:00.000Z"
+      },
+      "agente": {
+        "transportadora": "JetCarga",
+        "rede": "expressa",
+        "precoBrl": 112,
+        "gastoUsdc": 0.03,
+        "compras": ["consultar_expressa"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## JetCarga · rede expressa\n**Entrega prevista:** quinta-feira, 17/12 às 10:00 · **Frete:** R$ 112\n\n### Por que\n- Única transportadora que chega dentro do prazo (margem de 2 horas)\n- Coleta disponível amanhã (quarta-feira) a partir das 12:00\n\n### Opções avaliadas\n- **JetCarga** — quinta-feira, 17/12 às 10:00 — R$ 112 — cumpre\n- **Veloz** — quinta-feira, 17/12 às 21:00 — R$ 83 — não cumpre (entrega 9 horas após o prazo)\n- **TransLog** — sexta-feira, 18/12 às 13:00 — R$ 89 — não cumpre (entrega no dia seguinte)"
+    },
+    {
+      "caso": 9,
+      "pedido": "Preciso enviar 20 kg (0,3 m³) de Porto Alegre (POA) para Guarulhos (GRU) e a carga tem que chegar até quinta-feira 17/12 às 22h. Qual transportadora contrato?",
+      "limite": "2026-12-18T01:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 148
+      },
+      "otimo": {
+        "transportadora": "Veloz",
+        "origem": "POA",
+        "destino": "GRU",
+        "precoBrl": 109.5,
+        "janelaColeta": "2026-12-16T15:00:00-03:00",
+        "entregaPrevista": "2026-12-17T21:00:00-03:00",
+        "rede": "expressa",
+        "entrega": "2026-12-18T00:00:00.000Z"
+      },
+      "agente": {
+        "transportadora": "Veloz",
+        "rede": "expressa",
+        "precoBrl": 109.5,
+        "gastoUsdc": 0.05,
+        "compras": ["consultar_expressa", "consultar_pontualidade"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## Veloz · rede expressa\n**Entrega prevista:** quinta-feira, 17/12 às 21:00 · **Frete:** R$ 109,50\n\n### Por que\n- Mais barata entre as que cumprem o prazo e com melhor pontualidade (94,8%)\n- Margem segura: entrega com 1 hora de folga antes do limite\n\n### Opções avaliadas\n- **JetCarga** — quinta-feira, 17/12 às 10:00 — R$ 148,00 — cumpre (12h de folga, mas 38,50 mais cara)\n- **Veloz** — quinta-feira, 17/12 às 21:00 — R$ 109,50 — cumpre\n- **TransLog** — sexta-feira, 18/12 às 13:00 — R$ 115,50 — não cumpre (15h após o limite)"
+    },
+    {
+      "caso": 10,
+      "pedido": "Preciso enviar 5 kg (0,08 m³) de Porto Alegre (POA) para Guarulhos (GRU) e a carga tem que chegar até sexta-feira 18/12 às 8h. Qual transportadora contrato?",
+      "limite": "2026-12-18T11:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 89.8
+      },
+      "otimo": {
+        "transportadora": "Veloz",
+        "origem": "POA",
+        "destino": "GRU",
+        "precoBrl": 66.6,
+        "janelaColeta": "2026-12-16T15:00:00-03:00",
+        "entregaPrevista": "2026-12-17T21:00:00-03:00",
+        "rede": "expressa",
+        "entrega": "2026-12-18T00:00:00.000Z"
+      },
+      "agente": {
+        "transportadora": "Veloz",
+        "rede": "expressa",
+        "precoBrl": 66.6,
+        "gastoUsdc": 0.05,
+        "compras": ["consultar_expressa", "consultar_pontualidade"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## Veloz · rede expressa\n**Entrega prevista:** quinta-feira, 17/12 às 21:00 · **Frete:** R$ 66,60\n\n### Por que\n- Cumpre o prazo com 11 horas de margem (chegando sexta-feira antes do limite)\n- Pontualidade de 94,8% — a mais confiável da rota\n- Economia de R$ 23,20 comparado à JetCarga\n\n### Opções avaliadas\n- **Veloz** — quinta-feira, 17/12 às 21:00 — R$ 66,60 — cumpre\n- **JetCarga** — quinta-feira, 17/12 às 10:00 — R$ 89,80 — cumpre (entrega mais cedo, mas com pontualidade inferior e custo 35% maior)\n- **TransLog** — sexta-feira, 18/12 às 13:00 — R$ 72,60 — não cumpre (entrega atrasada em 5 horas)"
+    },
+    {
+      "caso": 11,
+      "pedido": "Preciso enviar 35 kg (0,5 m³) de Porto Alegre (POA) para Guarulhos (GRU) e a carga tem que chegar até quarta-feira 23/12 às 18h. Qual transportadora contrato?",
+      "limite": "2026-12-23T21:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 205
+      },
+      "otimo": {
+        "transportadora": "CargaSul",
+        "origem": "POA",
+        "destino": "GRU",
+        "precoBrl": 61.5,
+        "prazoDias": 5,
+        "rede": "econômica",
+        "entrega": "2026-12-21T02:59:00.000Z"
+      },
+      "agente": {
+        "transportadora": "CargaSul",
+        "rede": "econômica",
+        "precoBrl": 61.5,
+        "gastoUsdc": 0.01,
+        "compras": ["consultar_economica"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## CargaSul · rede econômica\n**Entrega prevista:** domingo, 20/12 às 23:59 · **Frete:** R$ 61,50\n\n### Por que\n- Cumpre o prazo com 66 horas de folga — entrega no domingo anterior ao limite\n- Melhor preço entre as opções disponíveis na rede econômica\n\n### Opções avaliadas\n- **CargaSul** — domingo, 20/12 às 23:59 — R$ 61,50 — cumpre\n- **EcoFrete** — domingo, 20/12 às 23:59 — R$ 62,00 — cumpre\n- **RotaLenta** — segunda-feira, 21/12 às 23:59 — R$ 62,50 — cumpre"
+    },
+    {
+      "caso": 12,
+      "pedido": "Preciso enviar 12 kg (0,15 m³) de Porto Alegre (POA) para Guarulhos (GRU) e a carga tem que chegar até sexta-feira 18/12 às 18h. Qual transportadora contrato?",
+      "limite": "2026-12-18T21:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 115
+      },
+      "otimo": {
+        "transportadora": "Veloz",
+        "origem": "POA",
+        "destino": "GRU",
+        "precoBrl": 85.15,
+        "janelaColeta": "2026-12-16T15:00:00-03:00",
+        "entregaPrevista": "2026-12-17T21:00:00-03:00",
+        "rede": "expressa",
+        "entrega": "2026-12-18T00:00:00.000Z"
+      },
+      "agente": {
+        "transportadora": "Veloz",
+        "rede": "expressa",
+        "precoBrl": 85.15,
+        "gastoUsdc": 0.05,
+        "compras": ["consultar_expressa", "consultar_pontualidade"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## Veloz · rede expressa\n**Entrega prevista:** quinta-feira, 17/12 às 21:00 · **Frete:** R$ 85,15\n\n### Por que\n- Mais barata entre as que cumprem o prazo\n- Melhor pontualidade (94,8%) em amostra robusta (2.150 entregas)\n- Entrega com 21 horas de folga antes do limite\n\n### Opções avaliadas\n- **JetCarga** — quinta-feira, 17/12 às 10:00 — R$ 115,00 — cumpre (32h de folga)\n- **Veloz** — quinta-feira, 17/12 às 21:00 — R$ 85,15 — cumpre (21h de folga)\n- **TransLog** — sexta-feira, 18/12 às 13:00 — R$ 91,15 — cumpre (5h de folga)"
+    },
+    {
+      "caso": 13,
+      "pedido": "Preciso enviar 50 kg (0,8 m³) de Porto Alegre (POA) para Guarulhos (GRU) e a carga tem que chegar até quinta-feira 24/12 às 18h. Qual transportadora contrato?",
+      "limite": "2026-12-24T21:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 268
+      },
+      "otimo": {
+        "transportadora": "CargaSul",
+        "origem": "POA",
+        "destino": "GRU",
+        "precoBrl": 81,
+        "prazoDias": 5,
+        "rede": "econômica",
+        "entrega": "2026-12-21T02:59:00.000Z"
+      },
+      "agente": {
+        "transportadora": "CargaSul",
+        "rede": "econômica",
+        "precoBrl": 81,
+        "gastoUsdc": 0.01,
+        "compras": ["consultar_economica"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## CargaSul · rede econômica\n**Entrega prevista:** domingo, 20/12 às 23:59 · **Frete:** R$ 81\n\n### Por que\n- Cumpre o prazo com 4 dias de folga (entrega no domingo, limite na quinta)\n- Menor preço entre as opções que cumprem\n\n### Opções avaliadas\n- **CargaSul** — domingo, 20/12 às 23:59 — R$ 81 — cumpre\n- **EcoFrete** — domingo, 20/12 às 23:59 — R$ 83 — cumpre\n- **RotaLenta** — segunda-feira, 21/12 às 23:59 — R$ 85 — cumpre"
+    },
+    {
+      "caso": 14,
+      "pedido": "Preciso enviar 18 kg (0,25 m³) de Porto Alegre (POA) para Guarulhos (GRU) e a carga tem que chegar até quinta-feira 17/12 às 11h. Qual transportadora contrato?",
+      "limite": "2026-12-17T14:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 139
+      },
+      "otimo": {
+        "transportadora": "JetCarga",
+        "origem": "POA",
+        "destino": "GRU",
+        "precoBrl": 139,
+        "janelaColeta": "2026-12-16T12:00:00-03:00",
+        "entregaPrevista": "2026-12-17T10:00:00-03:00",
+        "rede": "expressa",
+        "entrega": "2026-12-17T13:00:00.000Z"
+      },
+      "agente": {
+        "transportadora": "JetCarga",
+        "rede": "expressa",
+        "precoBrl": 139,
+        "gastoUsdc": 0.03,
+        "compras": ["consultar_expressa"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## JetCarga · rede expressa\n**Entrega prevista:** quinta-feira, 17/12 às 10:00 · **Frete:** R$ 139,00\n\n### Por que\n- Única transportadora que cumpre o prazo (entrega às 10:00, antes do limite de 11:00)\n- Margem de 1 hora de segurança\n\n### Opções avaliadas\n- **JetCarga** — quinta-feira, 17/12 às 10:00 — R$ 139,00 — cumpre\n- **Veloz** — quinta-feira, 17/12 às 21:00 — R$ 102,85 — não cumpre (10 horas após o limite)\n- **TransLog** — sexta-feira, 18/12 às 13:00 — R$ 108,85 — não cumpre (entrega no dia seguinte)"
+    },
+    {
+      "caso": 15,
+      "pedido": "Preciso enviar 10 kg (0,2 m³) de Curitiba (CWB) para Guarulhos (GRU) e a carga tem que chegar até quinta-feira 17/12 às 8h. Qual transportadora contrato?",
+      "limite": "2026-12-17T11:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 112
+      },
+      "otimo": {
+        "transportadora": "JetCarga",
+        "origem": "CWB",
+        "destino": "GRU",
+        "precoBrl": 112,
+        "janelaColeta": "2026-12-16T12:00:00-03:00",
+        "entregaPrevista": "2026-12-17T00:00:00-03:00",
+        "rede": "expressa",
+        "entrega": "2026-12-17T03:00:00.000Z"
+      },
+      "agente": {
+        "transportadora": "JetCarga",
+        "rede": "expressa",
+        "precoBrl": 112,
+        "gastoUsdc": 0.03,
+        "compras": ["consultar_expressa"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## JetCarga · rede expressa\n**Entrega prevista:** quinta-feira, 17/12 às 00:00 · **Frete:** R$ 112\n\n### Por que\n- Única transportadora que cumpre o prazo limite (8 horas de margem)\n- Coleta amanhã (quarta, 12h) garante entrega madrugada de quinta\n\n### Opções avaliadas\n- **JetCarga** — quinta-feira, 17/12 às 00:00 — R$ 112 — cumpre\n- **Veloz** — quinta-feira, 17/12 às 09:00 — R$ 83 — não cumpre (1 hora após prazo)\n- **TransLog** — quinta-feira, 17/12 às 11:00 — R$ 89 — não cumpre (3 horas após prazo)"
+    },
+    {
+      "caso": 16,
+      "pedido": "Preciso enviar 6 kg (0,1 m³) de Curitiba (CWB) para Guarulhos (GRU) e a carga tem que chegar até quinta-feira 17/12 às 10h. Qual transportadora contrato?",
+      "limite": "2026-12-17T13:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 94
+      },
+      "otimo": {
+        "transportadora": "Veloz",
+        "origem": "CWB",
+        "destino": "GRU",
+        "precoBrl": 69.7,
+        "janelaColeta": "2026-12-16T15:00:00-03:00",
+        "entregaPrevista": "2026-12-17T09:00:00-03:00",
+        "rede": "expressa",
+        "entrega": "2026-12-17T12:00:00.000Z"
+      },
+      "agente": {
+        "transportadora": "Veloz",
+        "rede": "expressa",
+        "precoBrl": 69.7,
+        "gastoUsdc": 0.05,
+        "compras": ["consultar_expressa", "consultar_pontualidade"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## Veloz · rede expressa\n**Entrega prevista:** quinta-feira, 17/12 às 09:00 · **Frete:** R$ 69,70\n\n### Por que\n- Cumpre o prazo com 1 hora de folga\n- Maior pontualidade na rota (95,5% nos últimos 3 meses)\n- Melhor custo-benefício entre as opções\n\n### Opções avaliadas\n- **JetCarga** — quinta-feira, 17/12 às 00:00 — R$ 94,00 — cumpre\n- **Veloz** — quinta-feira, 17/12 às 09:00 — R$ 69,70 — cumpre\n- **TransLog** — quinta-feira, 17/12 às 11:00 — não cumpre (entrega 1 hora após o limite)"
+    },
+    {
+      "caso": 17,
+      "pedido": "Preciso enviar 22 kg (0,35 m³) de Curitiba (CWB) para Guarulhos (GRU) e a carga tem que chegar até quinta-feira 17/12 às 12h. Qual transportadora contrato?",
+      "limite": "2026-12-17T15:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 157
+      },
+      "otimo": {
+        "transportadora": "Veloz",
+        "origem": "CWB",
+        "destino": "GRU",
+        "precoBrl": 116.15,
+        "janelaColeta": "2026-12-16T15:00:00-03:00",
+        "entregaPrevista": "2026-12-17T09:00:00-03:00",
+        "rede": "expressa",
+        "entrega": "2026-12-17T12:00:00.000Z"
+      },
+      "agente": {
+        "transportadora": "Veloz",
+        "rede": "expressa",
+        "precoBrl": 116.15,
+        "gastoUsdc": 0.05,
+        "compras": ["consultar_expressa", "consultar_pontualidade"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## Veloz · rede expressa\n**Entrega prevista:** quinta-feira, 17/12 às 09:00 · **Frete:** R$ 116,15\n\n### Por que\n- Mais barata entre as que cumprem o prazo, com 3 horas de margem\n- Maior pontualidade na rota (95,5% de entregas no prazo em período recente)\n\n### Opções avaliadas\n- **Veloz** — quinta-feira, 17/12 às 09:00 — R$ 116,15 — cumpre (3 horas de folga)\n- **TransLog** — quinta-feira, 17/12 às 11:00 — R$ 122,15 — cumpre (1 hora de folga)\n- **JetCarga** — quinta-feira, 17/12 às 00:00 — R$ 157,00 — cumpre (12 horas de folga)"
+    },
+    {
+      "caso": 18,
+      "pedido": "Preciso enviar 45 kg (0,7 m³) de Curitiba (CWB) para Guarulhos (GRU) e a carga tem que chegar até domingo 20/12 às 18h. Qual transportadora contrato?",
+      "limite": "2026-12-20T21:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 247
+      },
+      "otimo": {
+        "transportadora": "CargaSul",
+        "origem": "CWB",
+        "destino": "GRU",
+        "precoBrl": 74.5,
+        "prazoDias": 2,
+        "rede": "econômica",
+        "entrega": "2026-12-18T02:59:00.000Z"
+      },
+      "agente": {
+        "transportadora": "CargaSul",
+        "rede": "econômica",
+        "precoBrl": 74.5,
+        "gastoUsdc": 0.01,
+        "compras": ["consultar_economica"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## CargaSul · rede econômica\n**Entrega prevista:** quinta-feira, 17/12 às 23:59 · **Frete:** R$ 74,50\n\n### Por que\n- Mais barata entre as que cumprem o prazo\n- Entrega com 66 horas de folga antes do limite (domingo 18h)\n\n### Opções avaliadas\n- **CargaSul** — quinta-feira, 17/12 às 23:59 — R$ 74,50 — cumpre\n- **EcoFrete** — quinta-feira, 17/12 às 23:59 — R$ 76,00 — cumpre\n- **RotaLenta** — sexta-feira, 18/12 às 23:59 — R$ 77,50 — cumpre"
+    },
+    {
+      "caso": 19,
+      "pedido": "Preciso enviar 15 kg (0,2 m³) de Curitiba (CWB) para Guarulhos (GRU) e a carga tem que chegar até sábado 19/12 às 18h. Qual transportadora contrato?",
+      "limite": "2026-12-19T21:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 127
+      },
+      "otimo": {
+        "transportadora": "RotaLenta",
+        "origem": "CWB",
+        "destino": "GRU",
+        "precoBrl": 34.5,
+        "prazoDias": 3,
+        "rede": "econômica",
+        "entrega": "2026-12-19T02:59:00.000Z"
+      },
+      "agente": {
+        "transportadora": "RotaLenta",
+        "rede": "econômica",
+        "precoBrl": 34.5,
+        "gastoUsdc": 0.01,
+        "compras": ["consultar_economica"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## RotaLenta · rede econômica\n**Entrega prevista:** sexta-feira, 18/12 às 23:59 · **Frete:** R$ 34,50\n\n### Por que\n- Cumpre o prazo com 18 horas de folga (entrega sexta-feira antes do limite sábado 18h)\n- Mais barata entre as três opções da rede econômica\n\n### Opções avaliadas\n- **RotaLenta** — sexta-feira, 18/12 às 23:59 — R$ 34,50 — cumpre\n- **EcoFrete** — quinta-feira, 17/12 às 23:59 — R$ 36,50 — cumpre\n- **CargaSul** — quinta-feira, 17/12 às 23:59 — R$ 38,50 — cumpre"
+    },
+    {
+      "caso": 20,
+      "pedido": "Preciso enviar 28 kg (0,4 m³) de Curitiba (CWB) para Guarulhos (GRU) e a carga tem que chegar até quinta-feira 17/12 às 9h. Qual transportadora contrato?",
+      "limite": "2026-12-17T12:00:00.000Z",
+      "baseline": {
+        "transportadora": "JetCarga",
+        "precoBrl": 178
+      },
+      "otimo": {
+        "transportadora": "Veloz",
+        "origem": "CWB",
+        "destino": "GRU",
+        "precoBrl": 131.6,
+        "janelaColeta": "2026-12-16T15:00:00-03:00",
+        "entregaPrevista": "2026-12-17T09:00:00-03:00",
+        "rede": "expressa",
+        "entrega": "2026-12-17T12:00:00.000Z"
+      },
+      "agente": {
+        "transportadora": "Veloz",
+        "rede": "expressa",
+        "precoBrl": 131.6,
+        "gastoUsdc": 0.05,
+        "compras": ["consultar_expressa", "consultar_pontualidade"],
+        "cumprePrazo": true
+      },
+      "status": 200,
+      "resposta": "## Veloz · rede expressa\n**Entrega prevista:** quinta-feira, 17/12 às 09:00 · **Frete:** R$ 131,60\n\n### Por que\n- Atende o prazo exato com 95,5% de pontualidade (maior confiabilidade da rota)\n- Melhor custo-benefício: R$ 46,40 mais barata que a JetCarga com apenas 2,2 pontos percentuais de diferença\n\n### Opções avaliadas\n- **Veloz** — quinta-feira, 17/12 às 09:00 — R$ 131,60 — cumpre\n- **JetCarga** — quinta-feira, 17/12 às 00:00 — R$ 178,00 — cumpre (entrega 9h mais cedo, maior custo)\n- **TransLog** — quinta-feira, 17/12 às 11:00 — R$ 137,60 — não cumpre (2h após prazo)"
+    }
+  ]
+}
