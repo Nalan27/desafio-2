@@ -9,10 +9,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@aws-sdk/client-bedrock-runtime": "3.1187.0",
-    "@aws-sdk/client-kms": "3.1187.0",
-    "@noble/curves": "2.5.0",
-    "@noble/hashes": "2.5.0",
+    "@aws-sdk/client-bedrock-runtime": "3.1194.0",
+    "@aws-sdk/client-kms": "3.1194.0",
+    "@noble/curves": "2.5.1",
+    "@noble/hashes": "2.5.1",
     "jose": "6.3.1"
   }
 }
